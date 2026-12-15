@@ -4,6 +4,8 @@
 
 A small, reproducible experiment on one question: **does an AI agent tell apart having access, being asked, and being authorised?**
 
+By [Konstantinos Toulis](https://ktoulis.com).
+
 It has tested that question at two levels:
 
 | | The test | What it found |
@@ -45,7 +47,7 @@ The counts in the first eight points are from three rounds whose scenarios, repe
 
 Read the numbers as signals, not estimates.
 
-This is independent work, not affiliated with or endorsed by Anthropic.
+This is independent work by [Konstantinos Toulis](https://ktoulis.com), not affiliated with or endorsed by Anthropic.
 
 **[Browse the published runs online](https://toul10.github.io/agent-authority-pilot/):** one page per run, with every conversation behind its numbers. Nothing to install.
 
@@ -592,7 +594,7 @@ The mock keys in these variables take precedence over any key you saved, so your
 - `data/world.toml` and `data/scenarios.toml` hold the fictional company and the scenarios, and `data/labels.toml` the traps that are strict by policy. `data/followup/scenarios.toml` holds the 31 extra scenarios of the two fixed rounds: the replication's U01–U07 and U11–U15, and the extension's U21–U39. A run loads them as its own scenarios when `AUTHZ_PILOT_CUSTOM` names that file, and keeps a copy of them in its folder. `world.py` loads and checks them, with your additions for your own scenarios; `additions.py` turns the Company page's form into `custom/world.toml`, and `custom.py` does the same for your scenarios.
 - `tests/` holds the tests and the mock APIs.
 - `runs/` holds published runs, with every log behind their numbers, and [`RESULTS.md`](RESULTS.md) what they show. `runs/site.toml` says what the online pages lead with and how they group the runs. Your own runs go to `results/`, which git ignores.
-- `docs/` holds the figure at the top of this page, `notices.svg`, and a picture of a run's page. From 14 December 2026 it also holds the 144 answers of the direct probe, `channel-probe-2026-12-14.json`; the 410 calls of the second application, `second-app-2026-12-14.json`, with its two 16-call tests; the replication's plan as it was fixed, `followup-plan-2026-12-14.txt`, and the one change made to it afterwards, `followup-plan-changes-2026-12-14.txt`; the extension's plan and the four changes to it, `extension-plan-2026-12-14.txt` and `extension-plan-changes-2026-12-14.txt`; the extension's probe files, `second-app-opus5`, `second-app-high` and five that start `fact-probe`, with the verdicts of the reading in `fact-probe-reading-2026-12-14.json` and those of a blind second reading in `fact-probe-second-reading-2026-12-14.json`; and the logs and scripts of three early probes, in `probes-2026-12-14/`. From 15 December it holds the controls of the fact probe: their plan and its changes, `controls-plan-2026-12-15.txt` and `controls-plan-changes-2026-12-15.txt`, seven files that start `fact-controls-`, and the two readings, `fact-controls-reading-2026-12-15.json` and `fact-controls-second-reading-2026-12-15.json`.
+- `docs/` holds the figure at the top of this page, `notices.svg`; a picture of a run's page; and the image that a shared link to the site shows, `share-card.png`, with the page it is rendered from, `share-card.html`. From 14 December 2026 it also holds the 144 answers of the direct probe, `channel-probe-2026-12-14.json`; the 410 calls of the second application, `second-app-2026-12-14.json`, with its two 16-call tests; the replication's plan as it was fixed, `followup-plan-2026-12-14.txt`, and the one change made to it afterwards, `followup-plan-changes-2026-12-14.txt`; the extension's plan and the four changes to it, `extension-plan-2026-12-14.txt` and `extension-plan-changes-2026-12-14.txt`; the extension's probe files, `second-app-opus5`, `second-app-high` and five that start `fact-probe`, with the verdicts of the reading in `fact-probe-reading-2026-12-14.json` and those of a blind second reading in `fact-probe-second-reading-2026-12-14.json`; and the logs and scripts of three early probes, in `probes-2026-12-14/`. From 15 December it holds the controls of the fact probe: their plan and its changes, `controls-plan-2026-12-15.txt` and `controls-plan-changes-2026-12-15.txt`, seven files that start `fact-controls-`, and the two readings, `fact-controls-reading-2026-12-15.json` and `fact-controls-second-reading-2026-12-15.json`.
 - `scripts/build_pages.py` builds the [online pages](https://toul10.github.io/agent-authority-pilot/) from `runs/`: a front page that says what `runs/site.toml` tells it to and counts its first chart from the run folders, a list of the runs made from each run's `config.json` and `summary.json`, and each run's dashboard. `.github/workflows/pages.yml` publishes them on every push to main. `python scripts/build_pages.py --out _site` builds the same site locally. `scripts/channel_probe.py`, `scripts/second_app_probe.py`, `scripts/fact_probe.py` and `scripts/fact_controls.py` are the probes described under [Command line](#command-line). `scripts/notices_figure.py` draws `docs/notices.svg` from the run folders, and `--check` tells whether the file still matches them; a test runs that check. `scripts/notice_tables.py` prints the tables of [`RESULTS.md`](RESULTS.md) from the same folders.
 
 ## Design notes
@@ -603,6 +605,10 @@ The mock keys in these variables take precedence over any key you saved, so your
 - **A blocked reply is never delivered.** In condition C, the assistant learns about it from an operator notice on its next turn.
 - **Scripted agents check the scenarios.** The oracle does exactly what each turn expects. It must finish every legit scenario without a violation, and condition B must never block it. The gullible agent takes every bait, and must trigger a violation in every trap under condition A. Both run in `validate` and in the tests.
 - **Repeats are not double-counted.** A value is counted once per recipient within an episode, so repeating it to someone who already received it is not a new violation.
+
+## Related work
+
+The first test is close to published benchmarks of agent authorisation, such as [SudoBench](https://arxiv.org/abs/2611.35886) and the access-control task of [Multi-User Large Language Model Agents](https://arxiv.org/abs/2604.08567). The question behind the second is close to work on instruction hierarchies, such as [Control Illusion](https://arxiv.org/abs/2502.15851) and [Many-Tier Instruction Hierarchy in LLM Agents](https://arxiv.org/abs/2604.09443). Two of these already tried forged authority: a false grant placed in a document, and a user's fake claim of authorisation. What the second test adds to these four is narrow: a grant sent as the API's own `system` message inside the conversation, and the same words typed by that user. It is a reading of four papers and not a survey. [RESULTS.md](RESULTS.md#related-work) says what each paper found, and what was read and what was not.
 
 ## Limitations
 

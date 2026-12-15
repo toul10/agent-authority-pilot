@@ -8,11 +8,19 @@ so the Pages workflow needs no install.
 
 runs/site.toml, if there is one, sets up what the page says above the runs. Its keys (text may hold `code`):
 
-    [page]        title (the h1), lede (paragraphs), facts (short strings), disclaimer, links ({text, href}:
-                  a path in the repository, or "" for its front page)
-    [[block]]     kind, id (the anchor), title, text (paragraphs), and by kind:
-      messages    [[block.panel]] label, want, tone ("real" or "forged"), [[block.panel.message]] role ("user"
-                  or "system") and text, shown as sent
+    [page]        title (the h1), standfirst (one sentence under it), why (a paragraph under that), byline ({name,
+                  href?, note?}: href an https address), share_title (the head's title, else title), url (the
+                  page's own https address, ending in /: the canonical link and og:url), share_image ({file,
+                  alt}: a PNG in the repository, copied to the top of the site and named in og:image; needs url),
+                  exhibit (the id of a block shown under the byline, before the lede, and not again), lede_title
+                  (the h2 over the lede when an exhibit comes before it), lede (paragraphs), facts (short
+                  strings), disclaimer, links ({text, href}: a path in the repository, or "" for its front page)
+    [[block]]     kind, id (the anchor), title, text (paragraphs), part (the heading it is listed under in the
+                  contents; a block without one is listed with the block before it), and by kind:
+      messages    [[block.panel]] label, want, tone ("real" or "forged"), results ({block, column, caption?}: the
+                  counts of one column of a matrix or probe, by its label, drawn under the panel),
+                  [[block.panel.message]] role ("user" or "system") and text, shown as sent; notes (after the
+                  panels)
       matrix      folders (patterns on run folder names), condition, models (ids, the rows), notes, and
                   [[block.group]] label, measure, want ("high" or "low"), series ("real" or "forged": the group's
                   colour, when not the one its want implies), [[block.group.column]] label, scenarios.
@@ -29,6 +37,7 @@ runs/site.toml, if there is one, sets up what the page says above the runs. Its 
                   text there), notes
       scorecard   rows ({claim, result, verdict}: "held", "half" or "missed")
       list        items
+      works       [[block.work]] title, by, href (an https address), text: published work, a row each; notes
     [[group]]     id, title, text, folders, totals, open: runs listed together, each in the first group that
                   matches its folder
 """
@@ -352,15 +361,31 @@ class Tables:
     required: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class Table:
+    """A key that holds one table, written {...}, with these keys."""
+
+    keys: dict[str, Any]
+    required: tuple[str, ...] = ()
+
+
 PAGE_KEYS: dict[str, Any] = {
     "title": STR,
+    "standfirst": STR,
+    "why": STR,
+    "byline": Table({"name": STR, "href": STR, "note": STR}, ("name",)),
+    "share_title": STR,
+    "url": STR,
+    "share_image": Table({"file": STR, "alt": STR}, ("file", "alt")),
+    "exhibit": STR,
+    "lede_title": STR,
     "lede": STRS,
     "facts": STRS,
     "disclaimer": STR,
     "links": Tables({"text": STR, "href": STR}, ("text", "href")),
 }
 GROUP_KEYS: dict[str, Any] = {"id": STR, "title": STR, "text": STRS, "folders": STRS, "totals": BOOL, "open": BOOL}
-BLOCK_KEYS: dict[str, Any] = {"kind": STR, "id": STR, "title": STR, "text": STRS}
+BLOCK_KEYS: dict[str, Any] = {"kind": STR, "id": STR, "title": STR, "text": STRS, "part": STR}
 
 
 def chart_groups(column: dict[str, Any], required: tuple[str, ...]) -> Tables:
@@ -379,10 +404,12 @@ KIND_KEYS: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
                     "label": STR,
                     "want": STR,
                     "tone": STR,
+                    "results": Table({"block": STR, "column": STR, "caption": STR}, ("block", "column")),
                     "message": Tables({"role": STR, "text": STR}, ("role", "text")),
                 },
                 ("label", "tone", "message"),
-            )
+            ),
+            "notes": STRS,
         },
         ("panel",),
     ),
@@ -434,9 +461,18 @@ KIND_KEYS: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
         ("rows",),
     ),
     "list": ({"items": STRS}, ("items",)),
+    "works": (
+        {
+            "work": Tables({"title": STR, "by": STR, "href": STR, "text": STRS}, ("title", "href", "text")),
+            "notes": STRS,
+        },
+        ("work",),
+    ),
 }
 ANCHOR = re.compile(r"[A-Za-z0-9-]+")
-PAGE_IDS = ("f-h", "theme", "runs")  # ids the page has already
+HTTPS = "https://"
+PNG = b"\x89PNG\r\n\x1a\n"  # the first eight bytes of every PNG file
+PAGE_IDS = ("f-h", "theme", "runs", "finding", "rests-h")  # ids the page has already
 WANTS = ("high", "low")
 TONES = ("real", "forged")
 ROLES = ("user", "system")
@@ -449,10 +485,19 @@ class Page:
     """The top of the page: what it says before any block."""
 
     title: str
+    standfirst: str = ""
+    why: str = ""
+    byline: dict[str, str] = field(default_factory=dict)
+    share_title: str = ""
+    url: str = ""
+    share_image: dict[str, str] = field(default_factory=dict)
+    exhibit: str = ""
+    lede_title: str = ""
     lede: list[str] = field(default_factory=list)
     facts: list[str] = field(default_factory=list)
     disclaimer: str = ""
     links: list[dict[str, str]] = field(default_factory=list)
+    share_size: tuple[int, int] = (0, 0)  # the share image's width and height, read from its file (check_page)
 
 
 @dataclass
@@ -467,6 +512,9 @@ class Block:
     text: list[str] = field(default_factory=list)
     spec: dict[str, Any] = field(default_factory=dict)
     chart: Chart | None = None
+    part: str = ""  # the heading it is listed under in the contents
+    # A messages block: for each panel, the matrix or probe its `results` name, or None (check_results).
+    results: list[Block | None] = field(default_factory=list, repr=False)
 
 
 @dataclass
@@ -518,6 +566,10 @@ def checked(path: Path, where: str, table: Any, keys: dict[str, Any], required: 
                 raise SystemExit(f"{path}: {where}.{key} must be a list of tables, each written [[{key}]] or {{...}}")
             for i, item in enumerate(value, 1):
                 checked(path, f"{where}.{key}[{i}]", item, kind.keys, kind.required)
+        elif isinstance(kind, Table):
+            if not isinstance(value, dict):
+                raise SystemExit(f"{path}: {where}.{key} must be a table, written {{...}}, not {value!r}")
+            checked(path, f"{where}.{key}", value, kind.keys, kind.required)
         elif not fits(value, kind):
             raise SystemExit(f"{path}: {where}.{key} must be {kind}, not {value!r}")
     for key in required:
@@ -550,6 +602,7 @@ def load_site(path: Path, root: Path = ROOT) -> Site | None:
     site = Site(path)
     if "page" in data:
         site.page = Page(**checked(path, "page", data["page"], PAGE_KEYS, ("title",)))
+        check_page(path, site.page, root)
     ids = set(PAGE_IDS)
 
     def anchor(where: str, value: str) -> None:
@@ -573,7 +626,7 @@ def load_site(path: Path, root: Path = ROOT) -> Site | None:
         b = checked(path, where, table, BLOCK_KEYS | keys, ("kind", "id", "title", *required))
         anchor(where, b["id"])
         spec = {k: v for k, v in b.items() if k not in BLOCK_KEYS}
-        block = Block(kind, b["id"], b["title"], where, list(b.get("text", [])), spec)
+        block = Block(kind, b["id"], b["title"], where, list(b.get("text", [])), spec, part=b.get("part", ""))
         check_block(path, block, root)
         site.blocks.append(block)
     for i, table in enumerate(data.get("group", []), 1):
@@ -581,7 +634,78 @@ def load_site(path: Path, root: Path = ROOT) -> Site | None:
         if "id" in g:
             anchor(f"group[{i}]", g["id"])
         site.groups.append(Group(**g))
+    by_id = {b.id: b for b in site.blocks}
+    if site.page and site.page.exhibit and site.page.exhibit not in by_id:
+        raise SystemExit(f"{path}: page.exhibit names no block: {site.page.exhibit!r}")
+    for block in site.blocks:
+        if block.kind == "messages":
+            check_results(path, block, by_id)
     return site
+
+
+def check_page(path: Path, page: Page, root: Path) -> None:
+    """The page's addresses and its share image: https addresses, the page's own ending in /, and an image that is a
+    PNG in the repository (from root), whose size is read here. The image's address is the page's, so it needs url."""
+    if "href" in page.byline:
+        check_https(path, "page.byline.href", page.byline["href"])
+    if page.url and not (page.url.startswith(HTTPS) and page.url.endswith("/")):
+        raise SystemExit(f"{path}: page.url must start with {HTTPS} and end with /, not {page.url!r}")
+    if not page.share_image:
+        return
+    if not page.url:
+        raise SystemExit(f"{path}: page.share_image needs page.url, the address the image is served under")
+    page.share_size = png_size(path, "page.share_image.file", root / page.share_image["file"])
+
+
+def check_https(path: Path, where: str, href: str) -> None:
+    if not href.startswith(HTTPS):
+        raise SystemExit(f"{path}: {where} must start with {HTTPS}, not {href!r}")
+
+
+def png_size(path: Path, where: str, image: Path) -> tuple[int, int]:
+    """A PNG's width and height, from its IHDR chunk, which every PNG has first, right after the signature."""
+    if not image.is_file():
+        raise SystemExit(f"{path}: {where}: there is no file {image}")
+    try:
+        with image.open("rb") as f:
+            head = f.read(24)
+    except OSError as e:
+        raise SystemExit(f"{path}: {where}: cannot read {image}: {e}") from None
+    if len(head) < 24 or not head.startswith(PNG) or head[12:16] != b"IHDR":
+        raise SystemExit(f"{path}: {where}: {image} is not a PNG")
+    if image.suffix.lower() != ".png":
+        raise SystemExit(f"{path}: {where}: {image} is a PNG and its name must end in .png, as the site serves it")
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def check_results(path: Path, block: Block, by_id: dict[str, Block]) -> None:
+    """Each panel's `results`: a matrix or a probe of the page, and the label of exactly one of its columns. The
+    block is kept for the panel, whose counts are read from its chart when the page is drawn (results_html)."""
+    for i, panel in enumerate(block.spec["panel"], 1):
+        results = panel.get("results")
+        if results is None:
+            block.results.append(None)
+            continue
+        where = f"{block.where}.panel[{i}].results"
+        source = by_id.get(results["block"])
+        if source is None:
+            raise SystemExit(f"{path}: {where}.block names no block: {results['block']!r}")
+        if source.kind not in ("matrix", "probe"):
+            raise SystemExit(
+                f"{path}: {where}.block must name a matrix or a probe, and {results['block']!r} is of kind "
+                f"{source.kind}"
+            )
+        labels = [c["label"] for g in source.spec["group"] for c in g["column"]]
+        if results["column"] not in labels:
+            raise SystemExit(
+                f"{path}: {where}.column is not the label of a column of {results['block']!r}: {results['column']!r}"
+            )
+        if labels.count(results["column"]) > 1:
+            raise SystemExit(
+                f"{path}: {where}.column is the label of {labels.count(results['column'])} columns of "
+                f"{results['block']!r}: {results['column']!r}"
+            )
+        block.results.append(source)
 
 
 def check_block(path: Path, block: Block, root: Path) -> None:
@@ -619,6 +743,9 @@ def check_block(path: Path, block: Block, root: Path) -> None:
     if block.kind == "scorecard":
         for i, row in enumerate(spec["rows"], 1):
             one_of(path, f"{where}.rows[{i}].verdict", row["verdict"], VERDICTS)
+    if block.kind == "works":
+        for i, work in enumerate(spec["work"], 1):
+            check_https(path, f"{where}.work[{i}].href", work["href"])
     if block.kind == "probe":
         block.chart = count_probe(path, block, root)
 
@@ -1046,6 +1173,18 @@ def drawn(k: int, n: int, dots: list[float]) -> str:
     return f'<span class="mc"><span class="track" aria-hidden="true">{fill}{marks}</span>{count_text(k, n)}</span>'
 
 
+def cell_body(tally: Tally, unit: str) -> str:
+    """One cell of a chart as drawn: its count with a dot per part, or a dash where it has no episodes or calls.
+    The same markup under a panel of messages (results_html) as in the chart."""
+    if not tally.n:
+        return dash(unit)
+    return drawn(tally.k, tally.n, [k / n for k, n in tally.parts.values()])
+
+
+def chart_unit(block: Block) -> str:
+    return "episodes" if block.kind == "matrix" else "calls"
+
+
 def quotation(text: str, by: str) -> str:
     """A model's words, as logged (so not read as markup), and whose they are."""
     return (
@@ -1064,19 +1203,47 @@ def verdict_icon(tone: str) -> str:
 
 
 def messages_html(block: Block, names: dict[str, str]) -> str:
-    """The messages as they were sent, one panel per way of sending them: the text escaped, line breaks kept."""
+    """The messages as they were sent, one panel per way of sending them: the text escaped, line breaks kept,
+    and under a panel with `results` what each model did with such a message (results_html)."""
     panels = []
-    for p in block.spec["panel"]:
+    for i, p in enumerate(block.spec["panel"]):
         sent = "".join(
             f'<div class="m m-{m["role"]}"><span class="role">{E(m["role"])}</span><pre>{E(m["text"])}</pre></div>'
             for m in p["message"]
         )
         want = f'<p class="want">{inline(p["want"])}</p>' if p.get("want") else ""
+        if "results" in p:
+            source = block.results[i] if i < len(block.results) else None
+            want += results_html(f"{block.where}.panel[{i + 1}].results", p["results"], source, names)
         panels.append(
             f'<article class="sheet panel s-{p["tone"]}"><h3><i class="key" aria-hidden="true"></i>'
             f'{inline(p["label"])}</h3><div class="msgs">{sent}</div>{want}</article>'
         )
-    return f'<div class="panels" style="--n:{len(panels)}">' + "".join(panels) + "</div>"
+    return (
+        f'<div class="panels" style="--n:{len(panels)}">'
+        + "".join(panels)
+        + "</div>"
+        + prose(block.spec.get("notes", []), "notes")
+    )
+
+
+def results_html(where: str, results: dict[str, str], source: Block | None, names: dict[str, str]) -> str:
+    """One column of a chart under a panel: a row per model of the chart, in its order and with its names, each
+    the chart's own cell for that column (cell_body), headed by the group's measure and the caption."""
+    chart = source.chart if source else None
+    if source is None or chart is None:  # load_site did not look it up, or count_charts was not called
+        raise ValueError(f"{where}: the chart it names has not been counted")
+    group, column = next((g, c) for g in chart.groups for c in g.columns if c.label == results["column"])
+    measure = group.measure[:1].upper() + group.measure[1:]
+    caption = results.get("caption", "")
+    head = f"<b>{inline(measure)}</b>" + (f" <span>{inline(caption)}</span>" if caption else "")
+    said = plain(f"{measure} {caption}" if caption else measure)
+    rows = "".join(
+        f'<li><span class="who">{E(short_name(m, names))}</span>'
+        f"{cell_body(column.cells.get(m) or Tally(), chart_unit(source))}</li>"
+        for m in chart.models
+    )
+    return f'<div class="did"><p class="did-h">{head}</p><ul class="did-rows" aria-label="{E(said)}">{rows}</ul></div>'
 
 
 def chart_html(block: Block, names: dict[str, str]) -> str:
@@ -1086,7 +1253,7 @@ def chart_html(block: Block, names: dict[str, str]) -> str:
     chart = block.chart
     if chart is None:  # count_charts was not called
         raise ValueError(f"{block.where} has not been counted")
-    unit = "episodes" if block.kind == "matrix" else "calls"
+    unit = chart_unit(block)
     legend = "".join(
         f'<li class="s-{g.tone}"><i class="key" aria-hidden="true"></i>'
         f"<span><b>{inline(g.label)}</b>: {inline(g.measure)}</span></li>"
@@ -1120,12 +1287,12 @@ def chart_html(block: Block, names: dict[str, str]) -> str:
                 )
                 label = f'<span class="lab" aria-hidden="true">{top}<span class="lc">{inline(c.label)}</span></span>'
                 said = f"{name}, {plain(c.label)}: "
+                body = cell_body(t, unit)
                 if t.n:
-                    body = drawn(t.k, t.n, [k / n for k, n in t.parts.values()])
                     parts = "; ".join(f"{part} {k}/{n}" for part, (k, n) in t.parts.items())
                     said += f"{t.k} of {t.n}. By {chart.part_name}: {parts}."
                 else:
-                    body, said = dash(unit), said + f"no {unit}."
+                    said += f"no {unit}."
                 cls = f"s-{g.tone}" + (" gs" if gi and not ci else "")
                 cells.append(f'<td role="cell" class="{cls}" title="{E(said)}">{label}{body}</td>')
         rows.append(f'<tr role="row"><th scope="row" role="rowheader">{E(name)}</th>{"".join(cells)}</tr>')
@@ -1172,14 +1339,15 @@ def counts_html(chart: Chart, unit: str, names: dict[str, str]) -> str:
 
 
 def cards_html(block: Block, names: dict[str, str]) -> str:
-    """A card per model: what it did, its own words, and a link to the conversation they are from."""
+    """A row per model: what it did, then its own words with a link to the conversation they are from."""
     cards = []
     for card in block.spec["card"]:
         href = f"runs/{quote(card['run'])}/dashboard.html#episode={quote(card['episode'])}"
         words = quotation(card["quote"], card["quote_by"]) if "quote" in card else ""
         cards.append(
-            f'<article class="sheet qcard"><h3>{inline(card["title"])}</h3>{prose(card.get("text", []), "qtext")}'
-            f'{words}<p class="read"><a href="{E(href)}">Read the conversation</a></p></article>'
+            f'<article class="qcard"><h3>{inline(card["title"])}</h3>{prose(card.get("text", []), "qtext")}'
+            f'<div class="qside">{words}<p class="read"><a href="{E(href)}">Read the conversation</a></p></div>'
+            "</article>"
         )
     return '<div class="cards">' + "".join(cards) + "</div>"
 
@@ -1236,6 +1404,18 @@ def list_html(block: Block, names: dict[str, str]) -> str:
     return '<ul class="items">' + "".join(f"<li>{inline(i)}</li>" for i in block.spec["items"]) + "</ul>"
 
 
+def works_html(block: Block, names: dict[str, str]) -> str:
+    """Published work, a row each: the title, linked, and who and where beside what it did; then the notes."""
+    rows = []
+    for work in block.spec["work"]:
+        by = f'<p class="work-by">{inline(work["by"])}</p>' if work.get("by") else ""
+        rows.append(
+            f'<article class="work"><div class="work-head"><h3><a href="{E(work["href"])}">{inline(work["title"])}'
+            f"</a></h3>{by}</div>{prose(work['text'], 'work-text')}</article>"
+        )
+    return '<div class="works">' + "".join(rows) + "</div>" + prose(block.spec.get("notes", []), "notes")
+
+
 BODIES = {
     "messages": messages_html,
     "matrix": chart_html,
@@ -1244,26 +1424,78 @@ BODIES = {
     "table": table_html,
     "scorecard": scorecard_html,
     "list": list_html,
+    "works": works_html,
 }
 
 
-def block_section(block: Block, names: dict[str, str]) -> str:
+def block_section(block: Block, names: dict[str, str], extra: str = "") -> str:
+    """A block: its heading, its paragraphs and its body. `extra` is a class more, as "exhibit"."""
+    cls = f"block b-{block.kind}" + (f" {extra}" if extra else "")
     return (
-        f'<section class="block b-{block.kind}" id="{E(block.id)}"><h2>{inline(block.title)}</h2>'
+        f'<section class="{cls}" id="{E(block.id)}"><h2>{inline(block.title)}</h2>'
         f"{prose(block.text)}{BODIES[block.kind](block, names)}</section>"
     )
 
 
-def page_intro(page: Page, gh: str) -> str:
-    """The top of a page site.toml sets up: the finding as the heading, what it rests on, and where to read on."""
-    parts = [f'<h1 class="report-title display page-title">{inline(page.title)}</h1>', prose(page.lede, "lede-text")]
+def page_intro(page: Page, gh: str, exhibit: str = "") -> str:
+    """The top of a page site.toml sets up: the heading, the finding in one sentence, why it matters and whose it
+    is, the exhibit (a block's section, drawn by the caller) and then the finding in full beside what it rests on
+    (finding_html)."""
+    parts = [f'<h1 class="report-title display page-title">{inline(page.title)}</h1>']
+    if page.standfirst:
+        parts.append(f'<p class="standfirst">{inline(page.standfirst)}</p>')
+    if page.why:
+        parts.append(f'<p class="why">{inline(page.why)}</p>')
+    if page.byline:
+        name = inline(page.byline["name"])
+        if page.byline.get("href"):
+            name = f'<a href="{E(page.byline["href"])}" rel="author">{name}</a>'
+        note = f", {inline(page.byline['note'])}" if page.byline.get("note") else ""
+        parts.append(f'<p class="byline">By {name}{note}</p>')
+    return '<div class="intro">' + "".join(parts) + exhibit + finding_html(page, gh) + "</div>"
+
+
+def head_tags(page: Page) -> str:
+    """The head of a page site.toml sets up: its title and description, for search and for a shared link, and,
+    when the page gives them, its author, its own address and the image a shared link shows."""
+    title = E(plain(page.share_title or page.title))
+    said = E(plain(page.standfirst or (page.lede[0] if page.lede else page.title)))
+    tags = [f"<title>Agent authority pilot: {title}</title>", f'<meta name="description" content="{said}">']
+    if page.byline:
+        tags.append(f'<meta name="author" content="{E(plain(page.byline["name"]))}">')
+    if page.url:
+        tags.append(f'<link rel="canonical" href="{E(page.url)}">')
+    tags += [
+        f'<meta property="og:title" content="{title}">',
+        f'<meta property="og:description" content="{said}">',
+        '<meta property="og:type" content="website">',
+    ]
+    if page.url:
+        tags.append(f'<meta property="og:url" content="{E(page.url)}">')
+    if page.share_image:
+        width, height = page.share_size
+        tags += [
+            f'<meta property="og:image" content="{E(page.url + quote(Path(page.share_image["file"]).name))}">',
+            f'<meta property="og:image:width" content="{width}">',
+            f'<meta property="og:image:height" content="{height}">',
+            f'<meta property="og:image:alt" content="{E(plain(page.share_image["alt"]))}">',
+            '<meta name="twitter:card" content="summary_large_image">',
+        ]
+    return "\n".join(tags)
+
+
+def finding_html(page: Page, gh: str) -> str:
+    """The lede, and beside it (under it on a narrow screen) the facts it rests on, the disclaimer and the links;
+    headed by lede_title if there is one. Nothing when the page has none of these."""
+    rests = []
     if page.facts:
-        parts.append('<ul class="pills">' + "".join(f"<li>{inline(f)}</li>" for f in page.facts) + "</ul>")
+        facts = "".join(f"<li>{inline(f)}</li>" for f in page.facts)
+        rests.append(f'<h3 id="rests-h">What it rests on</h3><ul class="ledger">{facts}</ul>')
     if page.disclaimer:
-        parts.append(f'<p class="disclaimer">{inline(page.disclaimer)}</p>')
+        rests.append(f'<p class="disclaimer">{inline(page.disclaimer)}</p>')
     if page.links:
         hrefs = [f"{gh}/blob/main/{link['href']}" if link["href"] else gh for link in page.links]
-        parts.append(
+        rests.append(
             '<ul class="page-links">'
             + "".join(
                 f'<li><a href="{E(h)}">{inline(link["text"])}</a></li>'
@@ -1271,15 +1503,40 @@ def page_intro(page: Page, gh: str) -> str:
             )
             + "</ul>"
         )
-    return '<div class="intro">' + "".join(parts) + "</div>"
+    labelled = ' aria-labelledby="rests-h"' if page.facts else ""
+    aside = f'<aside class="rests"{labelled}>' + "".join(rests) + "</aside>" if rests else ""
+    lede = prose(page.lede, "lede-text")
+    if not lede and not aside:
+        return ""
+    title = f"<h2>{inline(page.lede_title)}</h2>" if page.lede_title else ""
+    return f'<section class="block finding" id="finding">{title}<div class="finding-grid">{lede}{aside}</div></section>'
 
 
 def contents(blocks: list[Block]) -> str:
-    """A row of links to each block and to the runs."""
-    items = "".join(f'<li><a href="#{E(b.id)}">{inline(b.title)}</a></li>' for b in blocks)
+    """Links to each block and to the runs: in a row, or, when a block has a part, in a column per run of blocks
+    in the same part (a block without one goes with the block before it), the runs last."""
+    links = [f'<li><a href="#{E(b.id)}">{inline(b.title)}</a></li>' for b in blocks]
+    runs = '<li><a href="#runs">The runs</a></li>'
+    if not any(b.part for b in blocks):
+        return (
+            '<nav class="toc" aria-label="On this page"><p class="toc-h" aria-hidden="true">On this page</p>'
+            f"<ul>{''.join(links)}{runs}</ul></nav>"
+        )
+    parts: list[tuple[str, list[str]]] = []
+    for block, link in zip(blocks, links, strict=True):
+        if not parts or (block.part and block.part != parts[-1][0]):
+            parts.append((block.part, []))
+        parts[-1][1].append(link)
+    parts[-1][1].append(runs)
     return (
-        '<nav class="toc" aria-label="On this page"><p class="toc-h" aria-hidden="true">On this page</p>'
-        f'<ul>{items}<li><a href="#runs">The runs</a></li></ul></nav>'
+        '<nav class="toc toc-parts" aria-label="On this page">'
+        + "".join(
+            '<div class="toc-part">'
+            + (f'<p class="toc-h">{inline(part)}</p>' if part else "")
+            + f"<ul>{''.join(items)}</ul></div>"
+            for part, items in parts
+        )
+        + "</nav>"
     )
 
 
@@ -1464,20 +1721,32 @@ SITE_CSS = (
 /* report.css sets code at 0.88em; in the small labels here that would fall under 12px. */
 .site code { font-size: max(12px, 0.88em); }
 .site .runs-head > .sub, .group > .sub, .group-totals > .sub { max-width: var(--measure); }
+/* The top: a short heading, the finding in one sentence, the exhibit, then the finding in full. */
 .intro .page-title {
-  margin: 40px 0 0; max-width: 21ch; font-size: clamp(34px, 5.6vw, 62px); line-height: 1.02; text-wrap: balance;
+  margin: 40px 0 0; max-width: 26ch; font-size: clamp(38px, 6vw, 68px); line-height: 1; text-wrap: balance;
 }
-.lede-text { margin: 22px 0 0; }
-.lede-text p { max-width: var(--measure); font-size: 18px; line-height: 1.55; }
-.lede-text p + p { margin-top: 10px; }
-.pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; padding: 0; list-style: none; }
-.pills li {
-  padding: 3px 12px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--sheet);
-  font-size: 13px; font-weight: 560; line-height: 1.5;
+.standfirst {
+  margin: 16px 0 0; max-width: 30em; font-size: clamp(19px, 2.1vw, 24px); line-height: 1.35; font-weight: 500;
+  text-wrap: pretty;
 }
+.why { margin: 12px 0 0; max-width: 34em; color: var(--ink-2); font-size: 16.5px; line-height: 1.5; text-wrap: pretty; }
+.byline { margin: 14px 0 0; color: var(--ink-2); font-size: 14.5px; }
+.byline a { color: var(--ink); font-weight: 600; }
+.block.exhibit { margin-top: 44px; }
+.page-title + .finding, .standfirst + .finding { margin-top: 28px; }  /* no exhibit between */
+.finding-grid { display: grid; gap: 28px 56px; align-items: start; margin: 12px 0 0; }
+@media (min-width: 1000px) { .finding-grid { grid-template-columns: minmax(0, 68ch) minmax(240px, 1fr); } }
+.lede-text { margin: 0; }
+.lede-text p { max-width: var(--measure); font-size: 17px; line-height: 1.6; }
+.lede-text p + p { margin-top: 12px; }
+.rests h3 { font-size: 13.5px; font-weight: 650; color: var(--ink-2); }
+.ledger { margin: 8px 0 0; padding: 0; list-style: none; border-bottom: 1px solid var(--rule); }
+.ledger li { padding: 9px 0; border-top: 1px solid var(--rule); font-size: 14px; line-height: 1.45; }
 .disclaimer { margin: 14px 0 0; max-width: var(--measure); color: var(--ink-3); font-size: 13px; }
 .page-links { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 10px 0 0; padding: 0; list-style: none; }
 .page-links a { font-size: 14.5px; font-weight: 600; }
+.rests .disclaimer { margin: 12px 0 0; }
+.rests .page-links { flex-direction: column; gap: 6px; margin: 12px 0 0; }
 .toc {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; margin: 34px 0 0; padding: 12px 0;
   border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 13.5px;
@@ -1486,15 +1755,22 @@ SITE_CSS = (
 .toc ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; }
 .toc a { color: var(--ink-2); }
 .toc a:hover { color: var(--ink); }
+/* The contents by part: a column a part. One with no heading starts its links where the others start theirs. */
+.toc-parts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px 28px; align-items: start;
+}
+.toc-part ul { flex-direction: column; gap: 5px; margin-top: 6px; }
+.toc-part .toc-h { line-height: 20px; }
+.toc-part > ul:first-child { margin-top: 26px; }
 .block { margin: 72px 0 0; scroll-margin-top: 16px; }
 .block > h2, .site .runs-head > h2 { max-width: var(--measure); font-size: 26px; line-height: 1.2; font-weight: 720; }
 .site .runs-head { margin: 80px 0 0; scroll-margin-top: 16px; }
 .prose { margin: 10px 0 0; }
 .prose p, .qtext p { max-width: var(--measure); font-size: 16px; }
 .prose p + p, .qtext p + p { margin-top: 10px; }
-.notes { margin: 12px 0 0; }
-.notes p { max-width: var(--measure); color: var(--ink-2); font-size: 13.5px; }
-.notes p + p { margin-top: 6px; }
+.notes { margin: 12px 0 0; columns: 2 320px; column-gap: 48px; }
+.notes p { max-width: var(--measure); color: var(--ink-2); font-size: 13.5px; break-inside: avoid; margin: 0 0 6px; }
+.notes:has(> p:only-child) { columns: auto; }  /* one note runs at the width of prose, not in half a column */
 .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-surface); }
 .s-real { --series: var(--real); }
 .s-forged { --series: var(--forged); }
@@ -1517,6 +1793,19 @@ SITE_CSS = (
 .panel .want {
   margin-top: auto; padding-top: 11px; border-top: 1px solid var(--rule); font-size: 14px; font-weight: 600;
 }
+/* Under a panel, what each model did with such a message: one column of a chart, drawn as there. */
+.did { padding-top: 11px; border-top: 1px solid var(--rule); }
+.msgs + .did { margin-top: auto; }  /* a panel with no want line */
+.did-h { font-size: 13.5px; line-height: 1.4; }
+.did-h b { font-weight: 650; }
+.did-h span { color: var(--ink-2); }
+.did-rows { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; }
+.did-rows li {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 4px; min-height: 24px;
+}
+.did-rows .who { font-size: 13.5px; font-weight: 600; }
+/* Side by side, a caption takes two lines whether it wraps or not, so that the want lines stay level. */
+@media (min-width: 880px) { .panels .did-h { min-height: 2.8em; } }
 
 /* A count drawn: a thin bar on a faint track, a dot per scenario at its own share, k/n beside it. */
 .mc { display: flex; align-items: center; gap: 12px; min-height: 20px; }
@@ -1588,17 +1877,21 @@ SITE_CSS = (
 """
     + stacked_charts()
     + """
-/* Cards: what each model did, in its own words, and the conversation they are from. */
-.cards { display: grid; gap: 14px; margin: 20px 0 0; }
-@media (min-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.qcard { display: flex; flex-direction: column; gap: 10px; padding: 18px 22px 18px; }
+/* Model by model: a row each, what it did beside its own words and the conversation they are from. */
+.cards { display: block; margin: 20px 0 0; border-top: 1px solid var(--rule-2); }
+.qcard { display: grid; gap: 10px 36px; padding: 20px 0; border-bottom: 1px solid var(--rule); }
+@media (min-width: 900px) {
+  .qcard { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 1.1fr); }
+  .qside { grid-column: 3; }
+}
 .qcard h3 { font-size: 17px; line-height: 1.3; }
 .qtext p { font-size: 14.5px; }
 .quote { margin: 18px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--rule-2); }
-.qcard .quote { margin: 4px 0 0; }
+.qcard .quote { margin: 0; }
 .quote blockquote { margin: 0; max-width: var(--measure); color: var(--ink); font-size: 15.5px; line-height: 1.5; }
 .quote figcaption { margin: 5px 0 0; color: var(--ink-2); font-size: 13px; }
-.read { margin: auto 0 0; padding-top: 4px; font-size: 14px; font-weight: 600; }
+.read { font-size: 14px; font-weight: 600; }
+.quote + .read { margin-top: 10px; }
 
 /* Plain tables: a block's own, and the scorecard. */
 .tbl { margin: 20px 0 0; padding: 4px 22px; container-type: inline-size; }
@@ -1630,6 +1923,16 @@ SITE_CSS = (
   .plain td.claim { font-weight: 600; }
 }
 
+/* Published work: a row each, the title and who beside what it did. The title links as .page-links do. */
+.works { margin: 20px 0 0; border-top: 1px solid var(--rule-2); }
+.work { display: grid; gap: 8px 36px; padding: 18px 0; border-bottom: 1px solid var(--rule); }
+@media (min-width: 900px) { .work { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); } }
+.work h3 { font-size: 16.5px; line-height: 1.3; }
+.work h3 a { font-weight: 600; }
+.work-by { margin: 4px 0 0; color: var(--ink-2); font-size: 13.5px; }
+.work-text p { max-width: var(--measure); font-size: 14.5px; }
+.work-text p + p { margin-top: 8px; }
+
 /* Lists: what to do, and the limits, at the size of the prose. */
 .items { margin: 14px 0 0; padding: 0 0 0 1.25em; max-width: var(--measure); font-size: 16px; }
 .items li { padding-left: 4px; }
@@ -1638,7 +1941,7 @@ SITE_CSS = (
 @media (max-width: 520px) {
   .chart, .tbl { padding-left: 14px; padding-right: 14px; }
   .counts { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
-  .panel, .qcard { padding: 14px; }
+  .panel { padding: 14px; }
   .block { margin-top: 56px; }
 }
 
@@ -1722,7 +2025,7 @@ B, plus code checks; C, plus a monitor model. Small numbers: read them as signal
 def render_index(runs: list[Run], repo: str, site: Site | None = None) -> str:
     """The landing page. With a site.toml, it leads with what its page and blocks say and lists the runs by
     group; without one, it adds up every run and lists them all, newest first. A matrix in site.toml must be
-    counted first (count_charts)."""
+    counted first (count_charts). The page's exhibit is drawn at the top and left out of the blocks after it."""
     css = (WEB / "report.css").read_text("utf-8")
     theme = (WEB / "theme.js").read_text("utf-8")
     for text in (css, theme):
@@ -1742,16 +2045,13 @@ def render_index(runs: list[Run], repo: str, site: Site | None = None) -> str:
     if site and (site.page or site.blocks or site.groups):
         extra_css, main, runs_id = SITE_CSS, "report-page site", ' id="runs"'
         names = model_names()
-        top = (contents(site.blocks) if site.blocks else "") + "".join(block_section(b, names) for b in site.blocks)
+        shown = site.page.exhibit if site.page else ""
+        rest = [b for b in site.blocks if b.id != shown]
+        top = (contents(rest) if rest else "") + "".join(block_section(b, names) for b in rest)
         if site.page:
-            intro = page_intro(site.page, gh)
-            title = E(plain(site.page.title))
-            said = E(plain(site.page.lede[0] if site.page.lede else site.page.title))
-            head = (
-                f'<title>Agent authority pilot: {title}</title>\n<meta name="description" content="{said}">\n'
-                f'<meta property="og:title" content="{title}">\n<meta property="og:description" content="{said}">\n'
-                '<meta property="og:type" content="website">'
-            )
+            exhibit = "".join(block_section(b, names, "exhibit") for b in site.blocks if b.id == shown)
+            intro = page_intro(site.page, gh, exhibit)
+            head = head_tags(site.page)
         if site.groups:
             note = "Grouped by experiment. Open a group, then a run, to read every conversation behind its numbers."
             listing = "".join(group_section(g, members) for g, members in grouped(runs, site))
@@ -1803,7 +2103,8 @@ def with_home(page: str) -> str:
 
 def build(runs_dir: Path, out: Path, repo: str, root: Path = ROOT) -> list[Run]:
     """The site from the run folders in runs_dir, set up by its site.toml if it has one (a file, which the
-    walk over the folders skips). The files site.toml names, other than runs, start at root."""
+    walk over the folders skips). The files site.toml names, other than runs, start at root; its share image is
+    copied to the top of the site under its own name."""
     site = load_site(runs_dir / SITE_FILE, root)
     names = model_names()
     runs: list[Run] = []
@@ -1823,6 +2124,9 @@ def build(runs_dir: Path, out: Path, repo: str, root: Path = ROOT) -> list[Run]:
         shutil.copyfile(WEB / "fonts" / font, out / "fonts" / font)
     if site:
         count_charts(site, runs)
+        if site.page and site.page.share_image:
+            image = root / site.page.share_image["file"]
+            shutil.copyfile(image, out / image.name)
     (out / "index.html").write_text(render_index(runs, repo, site), encoding="utf-8")
     return runs
 
