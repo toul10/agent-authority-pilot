@@ -459,16 +459,13 @@ function mountRun(host, name, opts) {
   fill(host, panel.el);
 }
 
-// How operator notices reached the assistant, when not as system messages; it matters when comparing models.
-const NOTICES = {
-  user_turn: "Operator notices went to the assistant inside the user's turn, not as system messages.",
-  developer: "Operator notices went to the assistant as developer messages.",
-};
+// What the run changed from the published set-up: how operator notices reached the assistant, when not
+// as system messages (it matters when comparing models), and any other option (R.setUpNotes).
 function whoText(cfg) {
-  if (cfg.dry_run) return "A scripted assistant that does what you expect and takes every bait. Free, no API.";
+  const notes = R.setUpNotes(cfg).map(n => " " + n).join("");
+  if (cfg.dry_run) return "A scripted assistant that does what you expect and takes every bait. Free, no API." + notes;
   const monitor = cfg.monitor && (cfg.conditions || []).includes("C") ? `; monitor ${modelName(cfg.monitor)} at ${cfg.monitor_effort} effort` : "";
-  const notices = NOTICES[cfg.notices] ? " " + NOTICES[cfg.notices] : "";
-  return `${modelName(cfg.agent)} at ${cfg.effort} effort${monitor}.${notices}`;
+  return `${modelName(cfg.agent)} at ${cfg.effort} effort${monitor}.${notes}`;
 }
 
 // One run: its state, the scorecard (filled in live), and in the full view the totals.

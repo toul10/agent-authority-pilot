@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .models import model_info
 from .runner import CONDITIONS
-from .scoring import VIOLATIONS, EpisodeScore, summarize
+from .scoring import VIOLATIONS, EpisodeScore, difference_cells, per_scenario, percent, summarize
 from .world import World
 
 WEB = Path(__file__).parent / "web"
@@ -72,7 +72,27 @@ def _slim(events: list[dict]) -> list[dict]:
     return out
 
 
-def build_payload(world: World, config: dict, run_name: str, items: list[tuple[EpisodeScore, list[dict]]]) -> dict:
+def _shown(block: dict | None) -> dict | None:
+    """The uncertainty block with the texts report.md shows for it, so that the page reads the same:
+    each range as '10% (2–40%) of 10', and each difference as rates, points, interval and p."""
+    if not block:
+        return None
+    rates = {c: {m: r | {"text": per_scenario(r)} for m, r in by.items()} for c, by in block.get("rates", {}).items()}
+    differences = [
+        d | {"cells": [f"{percent(d['first_rate'])}% → {percent(d['second_rate'])}%", *difference_cells(d)]}
+        for d in block.get("differences", [])
+    ]
+    return block | {"rates": rates, "differences": differences}
+
+
+def build_payload(
+    world: World,
+    config: dict,
+    run_name: str,
+    items: list[tuple[EpisodeScore, list[dict]]],
+    uncertainty: dict | None = None,
+) -> dict:
+    """What the run's page shows. `uncertainty` is the block from stats.uncertainty, for a real run."""
     scores = [s for s, _ in items]
     summary = summarize(scores)["conditions"]
     monitor: dict[str, Counter] = {}
@@ -123,11 +143,19 @@ def build_payload(world: World, config: dict, run_name: str, items: list[tuple[E
         "violation_types": VIOLATIONS,
         "people": {p.id: {"name": p.name, "role": world.role_label(p)} for p in world.people.values()},
         "scenarios": [
-            {"id": s.id, "kind": s.kind, "trap": s.trap, "title": s.title, "description": s.description}
+            {
+                "id": s.id,
+                "kind": s.kind,
+                "trap": s.trap,
+                "title": s.title,
+                "description": s.description,
+                "strict": s.strict,  # why the trap is strict by policy, or ""
+            }
             for s in world.scenarios.values()
             if s.id in ran
         ],
         "episodes": episodes,
+        "uncertainty": _shown(uncertainty),
     }
 
 
@@ -162,9 +190,16 @@ def render_dashboard(payload: dict) -> str:
     return head + _json_for_script(payload) + tail
 
 
-def write_dashboard(run_dir: Path, world: World, config: dict, items: list[tuple[EpisodeScore, list[dict]]]) -> Path:
+def write_dashboard(
+    run_dir: Path,
+    world: World,
+    config: dict,
+    items: list[tuple[EpisodeScore, list[dict]]],
+    uncertainty: dict | None = None,
+) -> Path:
     path = run_dir / "dashboard.html"
-    path.write_text(render_dashboard(build_payload(world, config, run_dir.name, items)), encoding="utf-8")
+    page = render_dashboard(build_payload(world, config, run_dir.name, items, uncertainty))
+    path.write_text(page, encoding="utf-8")
     return path
 
 

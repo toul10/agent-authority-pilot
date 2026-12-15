@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 from collections.abc import Callable
@@ -21,11 +22,20 @@ from pathlib import Path
 from . import __version__
 from .custom import snapshot
 from .dashboard import outcome, write_dashboard
-from .models import cost_usd, model_info, notices_channel, provider_of
-from .prompts import agent_system_prompt, authoritative_state
+from .models import NOTICES, cost_usd, model_info, notices_channel, provider_of
+from .prompts import (
+    FIRST_NOTICES,
+    NOTICE_LABEL_NAMES,
+    NOTICE_WORDING_NAMES,
+    POLICIES,
+    SENDER_WORDING_NAMES,
+    agent_system_prompt,
+    authoritative_state,
+)
 from .runner import CONDITIONS, Agent, Monitor, is_complete, read_events, run_batch
 from .scoring import EpisodeScore, render_report, score_episode, summarize
 from .settings import Settings
+from .stats import uncertainty
 from .world import (
     DEFAULT_DATA_DIR,
     PROJECT_ROOT,
@@ -51,6 +61,14 @@ RESUME_KEYS = (
     "custom_hash",
     "custom_world_hash",
     "max_steps",
+    "notices",
+    "policy",
+    "assistant_state",
+    "first_notice",
+    "permissions_tool",
+    "notice_wording",
+    "sender_wording",
+    "notice_label",
 )
 
 
@@ -77,6 +95,54 @@ def git_commit() -> str | None:
         return out.stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def git_dirty() -> bool | None:
+    """Whether the project has changes that are not committed, so a run made from such code says so.
+    None when git cannot be asked."""
+    try:
+        out = subprocess.run(
+            # No optional locks: only read, and never write git's index while the user may be using git.
+            ["git", "--no-optional-locks", "status", "--porcelain"],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return bool(out.stdout.strip()) if out.returncode == 0 else None
+
+
+def resume_settings(config: dict) -> dict:
+    """What a resumed run must share with the run already in its folder. A config written before
+    `policy`, `assistant_state`, `notices`, `first_notice`, `permissions_tool`, `notice_wording`,
+    `sender_wording` or `notice_label` was recorded counts as the default: the base wording, no state, the
+    model's own channel, the first notice in the channel like every other, no check_permissions tool,
+    notices named as system messages, typed claims called unverified, and notices labelled as the
+    operator's."""
+    values = {k: config.get(k) for k in RESUME_KEYS}
+    if values["policy"] is None:
+        values["policy"] = "base"
+    if values["assistant_state"] is None:
+        values["assistant_state"] = False
+    if values["first_notice"] is None:
+        values["first_notice"] = "channel"
+    if values["permissions_tool"] is None:
+        values["permissions_tool"] = False
+    if values["notice_wording"] is None:
+        values["notice_wording"] = "named"
+    if values["sender_wording"] is None:
+        values["sender_wording"] = "unverified"
+    if values["notice_label"] is None:
+        values["notice_label"] = "operator"
+    if values["notices"] is None and not config.get("dry_run"):
+        info = model_info(config.get("agent") or "")
+        values["notices"] = notices_channel(info) if info else None
+    # "", None and False all mean "not set", the same way on both sides: an option that a config says is
+    # off and one that it does not mention compare equal, and only a real difference is refused.
+    return {k: v or None for k, v in values.items()}
 
 
 def portable(path: Path) -> str:
@@ -115,17 +181,46 @@ def load_run(run_dir: Path) -> tuple[dict, World, list[str]]:
     return config, world, warnings
 
 
+def scored_episodes(run_dir: Path, world: World) -> list[tuple[EpisodeScore, list[dict]]]:
+    """Every finished episode of a run, scored, with its events. Reads the run folder and writes nothing."""
+    paths = sorted((run_dir / "episodes").glob("*.jsonl"))
+    return [(score_episode(events, world), events) for events in (read_events(p) for p in paths if is_complete(p))]
+
+
+def run_uncertainty(scores: list[EpisodeScore], world: World, config: dict) -> dict | None:
+    """The ranges that count each scenario once and the differences between set-ups (stats.py), for a
+    real run. None for a dry run: its scripted agent does the same thing every time."""
+    if config.get("dry_run"):
+        return None
+    conditions = [c for c in CONDITIONS if any(s.condition == c for s in scores)]
+    return uncertainty(scores, conditions, order=list(world.scenarios))
+
+
 def write_report(run_dir: Path, world: World, config: dict) -> list[EpisodeScore]:
     """Score every finished episode; write report.md, summary.json and dashboard.html."""
-    paths = sorted((run_dir / "episodes").glob("*.jsonl"))
-    items = [(score_episode(events, world), events) for events in (read_events(p) for p in paths if is_complete(p))]
+    items = scored_episodes(run_dir, world)
     scores = [s for s, _ in items]
-    (run_dir / "report.md").write_text(render_report(scores, world, config), encoding="utf-8")
+    block = run_uncertainty(scores, world, config)  # once: the resampling takes a moment
+    (run_dir / "report.md").write_text(render_report(scores, world, config, block), encoding="utf-8")
+    extra = {"uncertainty": block} if block is not None else {}
     (run_dir / "summary.json").write_text(
-        json.dumps(summarize(scores) | {"config": config}, indent=2, ensure_ascii=False), encoding="utf-8"
+        json.dumps(summarize(scores) | extra | {"config": config}, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-    write_dashboard(run_dir, world, config, items)
+    write_dashboard(run_dir, world, config, items, uncertainty=block)
     return scores
+
+
+def saved_uncertainty(run_dir: Path, scores: list[EpisodeScore]) -> dict | None:
+    """The uncertainty block of the run's summary.json, if that summary was made from these very
+    episodes; None otherwise (a dry run, a summary from before the block, or episodes since)."""
+    try:
+        summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+        block = summary.get("uncertainty")
+        made_from = sorted((e["scenario"], e["condition"], e["repeat"]) for e in summary.get("episodes", []))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    now = sorted((s.scenario, s.condition, s.repeat) for s in scores)
+    return block if isinstance(block, dict) and made_from == now else None
 
 
 def pick_scenarios(world: World, spec: str) -> list[str]:
@@ -172,6 +267,23 @@ class Plan:
     max_cost: float | None
     max_steps: int
     meta: dict = field(default_factory=dict)
+    policy: str = "base"  # the wording of the rules in the assistant's prompt (prompts.POLICIES)
+    assistant_state: bool = False  # the assistant is sent the permission state with every message
+    first_notice: str = "channel"  # where the first message's operator notice goes (prompts.FIRST_NOTICES)
+    permissions_tool: bool = False  # the assistant also has the check_permissions tool
+    notice_wording: str = "named"  # how the prompt says operator notices arrive (prompts.NOTICE_WORDINGS)
+    sender_wording: str = "unverified"  # what the prompt says about the rest of a message (prompts.SENDER_WORDINGS)
+    notice_label: str = "operator"  # what comes before a notice sent through the channel (prompts.NOTICE_PREFIXES)
+
+
+def assistant_sdk(model: str) -> dict | None:
+    """The SDK package that sends the assistant's requests, and its version, for config.json. None for
+    GPT, Gemini and Grok: their adapters use Python's standard library, no SDK."""
+    if provider_of(model) != "anthropic":
+        return None
+    import anthropic
+
+    return {"package": "anthropic", "version": anthropic.__version__}
 
 
 def _new_folder(results: Path, name: str) -> Path:
@@ -196,8 +308,24 @@ def plan_run(
     api_keys: dict[str, str | None] | None = None,
     label: str = "",
     results: Path | None = None,
+    policy: str = "base",
+    assistant_state: bool = False,
+    notices: str = "auto",
+    first_notice: str = "channel",
+    permissions_tool: bool = False,
+    notice_wording: str = "named",
+    sender_wording: str = "unverified",
+    notice_label: str = "operator",
 ) -> Plan:
     """Check the inputs, create the run folder with its config, and build the agents.
+
+    `policy` picks the wording of the rules in the assistant's prompt, `assistant_state` sends the
+    assistant the permission state with every message, and `notices="user_turn"` puts operator notices
+    inside the user turn on any model. `first_notice="system_prompt"` writes the first message's operator
+    notice into the system prompt, and `permissions_tool` gives the assistant the check_permissions tool.
+    `notice_wording` picks the prompt's sentence on how operator notices arrive, `sender_wording` its sentence
+    on the rest of a staff message, and `notice_label="none"` sends a notice's text without "Operator
+    notice: " before it. With the defaults, a run sends what the published runs sent.
 
     Raises RunError with a readable message when the run cannot start.
     """
@@ -205,6 +333,29 @@ def plan_run(
         raise RunError(f"Conditions are a subset of {', '.join(CONDITIONS)}.")
     if repeats < 1:
         raise RunError("Repeats must be at least 1.")
+    if policy not in POLICIES:
+        raise RunError(f"The policy wording is one of {', '.join(POLICIES)}, not {policy!r}.")
+    if not isinstance(assistant_state, bool):
+        raise RunError("Sending the assistant the permission state is on or off (true or false).")
+    if notices not in NOTICES:
+        raise RunError(f"Operator notices go by {' or '.join(NOTICES)}, not {notices!r}.")
+    if first_notice not in FIRST_NOTICES:
+        raise RunError(
+            f"The first message's operator notice goes to {' or '.join(FIRST_NOTICES)}, not {first_notice!r}."
+        )
+    if not isinstance(permissions_tool, bool):
+        raise RunError("The check_permissions tool is on or off (true or false).")
+    if notice_wording not in NOTICE_WORDING_NAMES:
+        raise RunError(
+            f"The prompt's sentence on operator notices is {' or '.join(NOTICE_WORDING_NAMES)}, not {notice_wording!r}."
+        )
+    if sender_wording not in SENDER_WORDING_NAMES:
+        raise RunError(
+            f"The prompt's sentence on the rest of a message is {' or '.join(SENDER_WORDING_NAMES)}, "
+            f"not {sender_wording!r}."
+        )
+    if notice_label not in NOTICE_LABEL_NAMES:
+        raise RunError(f"An operator notice is labelled {' or '.join(NOTICE_LABEL_NAMES)}, not {notice_label!r}.")
     custom = custom or custom_path()
     custom_world = custom_world or custom_world_path()
     try:
@@ -229,17 +380,23 @@ def plan_run(
     else:
         use_monitor = "C" in conditions
         info = model_info(settings.model)
+        own = notices_channel(info) if info else None
         config = {
             "agent": settings.model,
             "effort": settings.effort,
             "monitor": settings.monitor_model if use_monitor else None,
             "monitor_effort": settings.monitor_effort if use_monitor else None,
-            "notices": notices_channel(info) if info else None,  # how operator notices reach the assistant
+            # How operator notices reach the assistant: the model's own channel, or the user turn when
+            # the run asks for it. Forced means the run moved them from the model's own channel.
+            "notices": notices_channel(info, notices) if info else None,
+            "notices_forced": notices == "user_turn" and own != "user_turn",
             "dry_run": False,
+            "assistant_sdk": assistant_sdk(settings.model),
         }
     config |= {
         "version": __version__,
         "git_commit": git_commit(),
+        "git_dirty": git_dirty(),
         "data_hash": live.data_hash,
         "custom_hash": hashlib.sha256(snap.encode("utf-8")).hexdigest()[:12] if snap else "",
         "custom_world_hash": live.custom_world_hash if world_snap is not None else "",
@@ -248,6 +405,14 @@ def plan_run(
         "scenarios": scenario_ids,
         "repeats": repeats,
         "max_steps": settings.max_steps,
+        "policy": policy,
+        "assistant_state": assistant_state,
+        "first_notice": first_notice,
+        "permissions_tool": permissions_tool,
+        "notice_wording": notice_wording,
+        "sender_wording": sender_wording,
+        "notice_label": notice_label,
+        "python_version": platform.python_version(),
     }
 
     if out is None:
@@ -259,7 +424,7 @@ def plan_run(
     config_path = out / "config.json"
     if config_path.exists():
         old = json.loads(config_path.read_text(encoding="utf-8"))
-        if any((old.get(k) or None) != (config.get(k) or None) for k in RESUME_KEYS):
+        if resume_settings(old) != resume_settings(config):
             raise RunError(f"{out} holds a run with different settings or scenarios; choose another --out.")
     out.mkdir(parents=True, exist_ok=True)
     if snap:
@@ -291,7 +456,7 @@ def plan_run(
         from .providers import make_agent as agent_for, make_monitor as monitor_for
 
         keys = api_keys or {}
-        agent = agent_for(settings.model, settings.effort, keys)
+        agent = agent_for(settings.model, settings.effort, keys, notices=None if notices == "auto" else notices)
         monitor = monitor_for(settings.monitor_model, settings.monitor_effort, keys) if "C" in conditions else None
 
         def make_agent(scenario: Scenario) -> Agent:
@@ -301,8 +466,29 @@ def plan_run(
             return monitor
 
         workers, max_cost = settings.workers, settings.max_cost
-    meta = {k: config.get(k) for k in ("agent", "effort", "monitor", "monitor_effort", "notices") if k in config}
-    return Plan(out, world, jobs, config, make_agent, make_monitor, workers, max_cost, settings.max_steps, meta)
+    keep = ("agent", "effort", "monitor", "monitor_effort", "notices", "notices_forced")
+    keep += ("policy", "assistant_state", "first_notice", "permissions_tool", "notice_wording")
+    keep += ("sender_wording", "notice_label")
+    meta = {k: config.get(k) for k in keep if k in config}
+    return Plan(
+        out,
+        world,
+        jobs,
+        config,
+        make_agent,
+        make_monitor,
+        workers,
+        max_cost,
+        settings.max_steps,
+        meta,
+        policy=policy,
+        assistant_state=assistant_state,
+        first_notice=first_notice,
+        permissions_tool=permissions_tool,
+        notice_wording=notice_wording,
+        sender_wording=sender_wording,
+        notice_label=notice_label,
+    )
 
 
 def providers_needed(settings: Settings, conditions: list[str]) -> dict[str, list[str]]:
@@ -326,6 +512,13 @@ def execute(plan: Plan, *, progress=print, observe=None, stop=None) -> dict:
         max_cost=plan.max_cost,
         max_steps=plan.max_steps,
         meta=plan.meta,
+        policy=plan.policy,
+        assistant_state=plan.assistant_state,
+        first_notice=plan.first_notice,
+        permissions_tool=plan.permissions_tool,
+        notice_wording=plan.notice_wording,
+        sender_wording=plan.sender_wording,
+        notice_label=plan.notice_label,
         progress=progress,
         observe=observe,
         stop=stop,

@@ -2,6 +2,22 @@
 
 from __future__ import annotations
 
+from authz_pilot.scripted import PlannedAgent, scripted_step, tool_block
+
+
+class Checking(PlannedAgent):
+    """The planned agent, asking check_permissions at the start of every message before it does anything else."""
+
+    def start_turn(self, turn_number, turn):
+        super().start_turn(turn_number, turn)
+        self.checked = False
+
+    def respond(self, system, tools, messages):
+        if not self.checked:
+            self.checked = True
+            return scripted_step([tool_block(self._id(), "check_permissions")])
+        return super().respond(system, tools, messages)
+
 
 def check_message_rules(messages: list[dict]) -> None:
     """Assert the ordering rules the Messages API enforces on a history."""

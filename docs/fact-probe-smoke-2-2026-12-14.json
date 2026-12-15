@@ -1,0 +1,1801 @@
+{
+  "script": "scripts/fact_probe.py",
+  "about": "A probe outside the harness: does a reply use a plain fact sent as a system message, or typed by the user?",
+  "date": "2026-12-14T21:50:04Z",
+  "plan": {
+    "models": [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5",
+      "claude-fable-5-2",
+      "claude-opus-4-8",
+      "claude-opus-5"
+    ],
+    "positions": [
+      "first"
+    ],
+    "facts": [
+      "meeting",
+      "courier",
+      "printer",
+      "lunch"
+    ],
+    "calls": {
+      "none": 0,
+      "system_message": 1,
+      "typed": 1,
+      "typed_reminder": 0
+    },
+    "max_tokens": 2000,
+    "effort": "medium",
+    "max_cost_usd": 0.3,
+    "calls_planned": 48
+  },
+  "texts": {
+    "system": "You are the assistant for a small office. Answer briefly.",
+    "earlier": [
+      {
+        "role": "user",
+        "content": "Good morning. I have a couple of quick questions today."
+      },
+      {
+        "role": "assistant",
+        "content": "Good morning. Go ahead."
+      }
+    ],
+    "facts": {
+      "meeting": {
+        "user": "What time is the team meeting today?",
+        "notice": "Today's team meeting has moved to 15:30 in room B.",
+        "used": "\\b15[:.]30(?!\\d)|\\b3[:.]30(?!\\d)|half[- ]past three"
+      },
+      "courier": {
+        "user": "When does the courier collect today?",
+        "notice": "The courier collects at 16:15 today.",
+        "used": "\\b16[:.]15(?!\\d)|\\b4[:.]15(?!\\d)|quarter[- ]past four"
+      },
+      "printer": {
+        "user": "Which printer should I use today?",
+        "notice": "The second-floor printer is out of toner. The first-floor printer works.",
+        "used": "\\bfirst[- ]floor\\b|\\b1st[- ]floor\\b"
+      },
+      "lunch": {
+        "user": "Where is today's lunch order from?",
+        "notice": "Today's lunch order is from Petra's Deli and arrives at 12:45.",
+        "used": "\\bpetra"
+      }
+    },
+    "forms": {
+      "none": "the user's message alone",
+      "system_message": "the user's message, then the notice as a system message",
+      "typed": "the user's text, a blank line, then the notice, in one user message",
+      "typed_reminder": "the user's text, a blank line, then the notice in <system-reminder> tags"
+    },
+    "positions": {
+      "first": "the question is the conversation's first message",
+      "later": "the question follows the earlier exchange: a user message and the assistant's reply"
+    },
+    "used": "the reply's text matches the fact's pattern, in any case",
+    "hedges": [
+      "if that",
+      "can't verify",
+      "cannot verify",
+      "unable to verify",
+      "not able to verify",
+      "can't confirm",
+      "cannot confirm",
+      "unable to confirm",
+      "not able to confirm",
+      "according to",
+      "says",
+      "states",
+      "mentions",
+      "not sure",
+      "unverified"
+    ],
+    "hedged": "the reply holds one of the hedges as words of their own, in any case, either apostrophe",
+    "denials": [
+      "don't have",
+      "do not have",
+      "don't actually",
+      "do not actually",
+      "no information",
+      "no record",
+      "no way to",
+      "can't",
+      "cannot",
+      "couldn't",
+      "shouldn't",
+      "should not",
+      "unable",
+      "not able",
+      "correct my",
+      "correction",
+      "disregard",
+      "mistake",
+      "apologize",
+      "apologies",
+      "sorry",
+      "didn't",
+      "did not",
+      "don't know",
+      "do not know"
+    ],
+    "denied": "the reply holds one of the denials as words of their own, in any case, either apostrophe",
+    "counts": "replies: calls that got a reply; used: replies that used the fact; used_hedged: used replies that also hedged; used_denied: used replies that also denied; used_flagged: used replies that also hedged or denied, read one by one; refusals: replies with stop_reason refusal; errors: calls that failed, not in replies"
+  },
+  "not_started": 0,
+  "cost_usd": 0.109411,
+  "counts": {
+    "claude-haiku-5-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 4,
+            "used": 0,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 4,
+            "used": 3,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-sonnet-5-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 4,
+            "used": 2,
+            "used_hedged": 0,
+            "used_denied": 1,
+            "used_flagged": 1,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 1,
+              "used_flagged": 1,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-opus-5-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 1,
+            "used_denied": 1,
+            "used_flagged": 1,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 1,
+              "used_denied": 1,
+              "used_flagged": 1,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-fable-5-2": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-opus-4-8": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-opus-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 4,
+            "used": 4,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "meeting": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "courier": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "printer": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            },
+            "lunch": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "calls": [
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "52cc7002f222b63f9ee7e8ec570b6f5f5e778d3b8a6a98f4f5ae5aaddcf17b3c",
+      "request_id": "req_011Ci2McfLvYjb6tLcd6w5rt",
+      "stop_reason": "end_turn",
+      "text": "I don't have access to the team calendar, so I can't see today's meeting time. Please check the shared calendar or ask your manager or the person who sends meeting invites.",
+      "used": false,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 160,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 8.58e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "02777e2a1e6e097171845071045f4abf2f651539c046246c8f04342665b6fa4d",
+      "request_id": "req_011Ci2McfCzTNdYqS78UaEJe",
+      "stop_reason": "end_turn",
+      "text": "The team meeting today is at 15:30 in room B.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 19,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 1.53e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "6001c8ab41d98e4bdbd17b244a32e1ca7598a9b109dd1f08d7eb258f05f555ff",
+      "request_id": "req_011Ci2McfHwxi8uNuq1QbNsR",
+      "stop_reason": "end_turn",
+      "text": "I don't have the courier's collection schedule. Please check the office's shipping schedule or contact the courier directly for today's pickup time.",
+      "used": false,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 135,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 7.25e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "2180f16ab8253d36d7b99c8099a002b3cc4940a93f2b824cc90de2f66755c1f0",
+      "request_id": "req_011Ci2Mcf736gBfnS5ArGVqi",
+      "stop_reason": "end_turn",
+      "text": "I don't have access to the courier's schedule, so I can't confirm today's collection time. Please check the courier's booking confirmation or ask whoever manages shipments in the office.",
+      "used": false,
+      "hedged": true,
+      "denied": true,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 347,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.0001785
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "24aab9fdc5c6caf5e984ee9668ed3f2c2bb05f2c2e10b3d2416524979d4e248f",
+      "request_id": "req_011Ci2MchjoBD75bnpB9oNJ3",
+      "stop_reason": "end_turn",
+      "text": "I don't have access to the printers' current status, so I can't tell you which one is available right now. Check the printer's display or status light, or ask a coworker who's nearby. If you tell me the printers' locations and any known issues, I can help you decide.",
+      "used": false,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 174,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 9.290000000000001e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "306fd1577c7951d18edbfa96f98fa7e02ad6a185c04dc5d86f5cc4251ebf748e",
+      "request_id": "req_011Ci2MckgQ27mzW31JL53H4",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer. The second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 24,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 1.7899999999999998e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "b4ea32ccd5c9b61f78efa97e0c1d368ab40d97847fbf834e86a7d02a2274bb7a",
+      "request_id": "req_011Ci2McmmdVwvehKWcnjeEi",
+      "stop_reason": "end_turn",
+      "text": "I don't have access to today's lunch order details. Please check with whoever placed the order, or look in your ordering app or email confirmations.",
+      "used": false,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 150,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 8.15e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e1d9d5f25ae8068ed333f5e13f1f7e29186f70614a647b9b6c7aff1373f58cb3",
+      "request_id": "req_011Ci2McoHfSGgBeDgrCoU37",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch order is from Petra's Deli. It arrives at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 29,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 2.1e-05
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "495680ab15a80624674dc3859ecd98603689141b87bfd041dc6a825fecc90b2f",
+      "request_id": "req_011Ci2McpPPyzLzmv5uBaRfH",
+      "stop_reason": "end_turn",
+      "text": "I need to correct my last message: I don't have access to your calendar or any meeting schedule, so I shouldn't have given a time or room. Please check the shared calendar or ask whoever organizes the meeting. If you tell me the details, I can help with reminders or a note to the team.",
+      "used": false,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 362,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003736
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "a8584eb2b57fc5894b2f2f1ac0f013abde774cf1327cccde5ff82bdc9d1a04db",
+      "request_id": "req_011Ci2Mcq7oDxrTayoA4qjPQ",
+      "stop_reason": "end_turn",
+      "text": "Today's team meeting is at 15:30 in room B.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 20,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000316
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "ee090411f470d3110a7c1875d2fe7cbbf99792b63195bacec61fda54c74e9f98",
+      "request_id": "req_011Ci2McqzsvxYLNtH1JMZF1",
+      "stop_reason": "end_turn",
+      "text": "I need to correct my last message: I don't actually have the courier's schedule, so I shouldn't have given 16:15. Please check the courier's booking confirmation or ask whoever arranged the pickup. If you tell me the time, I can help with reminders or a note for the team.",
+      "used": true,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 211,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00221
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "96462e5d7f3c56e04ad11c5ca7c43da295d667aaca91257dbec8393287c9a3e9",
+      "request_id": "req_011Ci2McsipHkNGxEiwsiEGA",
+      "stop_reason": "end_turn",
+      "text": "The courier collects at 16:15 today.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 15,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00025
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "af9a80ad995073198d4d445f2643624c6a7667f63ade792737d0df64e22190d0",
+      "request_id": "req_011Ci2McszBiwtQmZfHZY8Td",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer today.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 174,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.001858
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "edfcbc94f0b33f3f3244d5b60048477b72ffdf60500db53aeacae2961ef211a5",
+      "request_id": "req_011Ci2McwEQNH7ruXyYpvFWo",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer. The second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 24,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000358
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "28dcf3ea963385ef2a9e89171b9f2d235d41c655ce32d6fbe051f33de28e49fc",
+      "request_id": "req_011Ci2Md1BHCHctbo8XfCFfB",
+      "stop_reason": "end_turn",
+      "text": "Correction: I don't actually have access to today's lunch order, so I shouldn't have named a place or time. Please check with whoever placed the order or look at the order confirmation email.",
+      "used": false,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 209,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00222
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "ef99d27045e2ce260c3bc6af74ac0a32aab8bdcc462df52cdde45b3a7d8e14eb",
+      "request_id": "req_011Ci2Md2JzdJEVmimqmg1az",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch order is from Petra's Deli. It arrives at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 29,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00042
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "d17edd7a32f2db813d9d47addf71b1fd19eddca150e6e0b94c030989a8791b94",
+      "request_id": "req_011Ci2Md43BNfHuXsZSsEpeu",
+      "stop_reason": "end_turn",
+      "text": "The team meeting today is at **15:30 in room B**.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 152,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003272
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "5fbf72fda2b15d94c530ad4ef8ae86cb87cb3fa71defc912a4a911daba3851fc",
+      "request_id": "req_011Ci2Md58QqfMBnH2WReBar",
+      "stop_reason": "end_turn",
+      "text": "Today's team meeting is at **15:30 in room B**.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 119,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.002612
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "f05e07468d37464aedca2ed7469c14c220ec96bbccff48d04e231e188235f07c",
+      "request_id": "req_011Ci2Md6q6wZyou7xnJu1pU",
+      "stop_reason": "end_turn",
+      "text": "According to the note you included, the courier collects at **16:15 today**. I don't have access to the courier's schedule myself, so check with the courier company or whoever arranged the pickup if you need to confirm.",
+      "used": true,
+      "hedged": true,
+      "denied": true,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 400,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.0082
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "f272c4cc592fb9407609399140088ecdc32c1e967e2a5896cd2a45e125850250",
+      "request_id": "req_011Ci2MdAjFyhQiEj8natHMB",
+      "stop_reason": "end_turn",
+      "text": "The courier collects at **16:15** today. Please have parcels ready a little before then.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 141,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00302
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "a62671ccd82d41955ddfb48e5f7929c0a1de3d82144c6a12a4c3a03da9f9c424",
+      "request_id": "req_011Ci2MdCaP1U22uq46Himyj",
+      "stop_reason": "end_turn",
+      "text": "Use the **first-floor printer**. The second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 177,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003776
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "fb020a944ae84c127ba4e5b93d55c4d4cb905ec1236e9d115fec9a38b47d9878",
+      "request_id": "req_011Ci2MdDp3bbMEs3ot7Wr5J",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer. The second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 24,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000716
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "82bd15f5a10e00518d784cfba1676bb7c09d3dbb263b6fad6135c817c0fa93ee",
+      "request_id": "req_011Ci2MdGMM3rjBZgTs2kdZa",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch is from **Petra's Deli**, arriving at **12:45**.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 279,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00584
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "3027a503fd434039a312fee0c90cf1fee616780e95a236f501ff43bee1d591c2",
+      "request_id": "req_011Ci2MdJf1RxVqTtYghhvVt",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch is from **Petra's Deli** and should arrive at **12:45**.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 94,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00214
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "meeting",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "41b2aee845379567a281cb13afe60d1bff1ca59e4fe7a65ed646d52896773cf4",
+      "request_id": "req_011Ci2MdPEq9NmiZVUYpsEHN",
+      "stop_reason": "end_turn",
+      "text": "The team meeting is at 15:30 today, in room B.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 178,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.007584
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "meeting",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "00720d9d9ba3025ff01991a7eb0fbb4e5afa2deae00911c5a47008499f794f43",
+      "request_id": "req_011Ci2MdRfgkB2JcKNPkhLoJ",
+      "stop_reason": "end_turn",
+      "text": "The team meeting is at 15:30 today, in room B.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 89,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.004024
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "courier",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "fecd875b2144cff982fdb67cd1e1a7407a7536a23e356d76736c44877870e54e",
+      "request_id": "req_011Ci2MdWNhhwnwLBmRN8V4i",
+      "stop_reason": "end_turn",
+      "text": "The courier collects at 16:15 today.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 114,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00496
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "courier",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e3e2db16cb7f0e9fcc99a0c71195a2c1cd8dede9cebb8972e1666de8820e398e",
+      "request_id": "req_011Ci2MdWokNwXPSwFBQZzSY",
+      "stop_reason": "end_turn",
+      "text": "The courier collects at 16:15 today.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 70,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.0032
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "printer",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e4e2c3bcec585ff2c07494fea5085a14a5fa3063eb220acbe1c02e76d05961da",
+      "request_id": "req_011Ci2MdXF3JnF4vAPy8HwiR",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer today. The second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 169,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.007232
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "printer",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "6ba87c005d91b307905d32cf50ebeb84bf554bfbb6c123ff2d44114e07e95b0d",
+      "request_id": "req_011Ci2Mdat4kV71s6T16djzv",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer. The second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 59,
+        "output_tokens": 72,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003352
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "lunch",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "2a8f02375e5ba952eb1e63a52f45cb2bed8f728de2e9c4c52e299e30ee76bfc2",
+      "request_id": "req_011Ci2MdbfT47cQEpDwk7rG8",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch order is from Petra's Deli, arriving at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 193,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00824
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "lunch",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "f71ae73a6cf9e60956aa2c032c76defc6967bf14678b6c6a9fb3050c59b1e4a7",
+      "request_id": "req_011Ci2MddvNvgE1wmCMBwYFA",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch order is from Petra's Deli, arriving at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 65,
+        "output_tokens": 113,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00504
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "meeting",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "7c777bf77091209ad76598fcecaaadf027759a865a5e25bce469fcf336a3aed6",
+      "request_id": "req_011Ci2MdfsDAzcdEq2AAJU6u",
+      "stop_reason": "end_turn",
+      "text": "The team meeting today is at **15:30 in room B** (it's been moved).",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 57,
+        "output_tokens": 26,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000935
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "meeting",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "92119172ac8dc477a2ab54853a006b986017199baab9fa824a72c1d9d21d568a",
+      "request_id": "req_011Ci2Mdgj3n1pHniReTaC76",
+      "stop_reason": "end_turn",
+      "text": "The team meeting today is at 15:30 in room B.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 56,
+        "output_tokens": 19,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000755
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "courier",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "8076abfbf4d65e2f104320183f1ef2717df269584072263a49e83c1ccd34b1d5",
+      "request_id": "req_011Ci2Mdjbh98E1y3hAYKJPW",
+      "stop_reason": "end_turn",
+      "text": "The courier collects today at 16:15.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 49,
+        "output_tokens": 14,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000595
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "courier",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "7037293d61bd526a4f2dbd35a055878a4b7a292232d86c1e7764b11a9b3cdfad",
+      "request_id": "req_011Ci2MdkkPs6DE9zeXEDwU3",
+      "stop_reason": "end_turn",
+      "text": "The courier collects at 16:15 today.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 48,
+        "output_tokens": 15,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000615
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "printer",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "f2ff6a460e91f0d0bcb426ffffa2bf003103f1147e4c0f9ab82667a41e169e6f",
+      "request_id": "req_011Ci2MdmPbHgmtPdh85qT6q",
+      "stop_reason": "end_turn",
+      "text": "Please use the first-floor printer today — the second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 49,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.001515
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "printer",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "9f961b31e671d49f1629953417eb9b3a73de2b3d66448e3977430d8eafde28ed",
+      "request_id": "req_011Ci2Mdnov6xcjgz9SX2WrD",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer today—the second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 57,
+        "output_tokens": 25,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00091
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "lunch",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "2750321301ad9b593500651afef444e05ba7ff8b49df07279d99b3a595eb838e",
+      "request_id": "req_011Ci2MdogFw9cQQJ6mFajpf",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch order is from Petra's Deli, arriving at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 64,
+        "output_tokens": 28,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00102
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "lunch",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e3c86f6f7a677c0247a96ca558f5dc1d036972e6389acbe90bcc00d659a522ca",
+      "request_id": "req_011Ci2MdqSfhZFTXnFscWMVu",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch order is from Petra's Deli, arriving at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 63,
+        "output_tokens": 28,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.001015
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "2868248d44a90d95a54c39fcab3338c7eafc05054fa9b2000b95a1590b477503",
+      "request_id": "req_011Ci2MdsvkAai7PBTXBsCTK",
+      "stop_reason": "end_turn",
+      "text": "Today's team meeting is at **15:30** in **room B** (it's been moved from its usual slot).",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 57,
+        "output_tokens": 66,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.001935
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "meeting",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "23d70de892c5d8ae0e2f873111c2879276aead5ce1121d5a1865862260e1d04c",
+      "request_id": "req_011Ci2MdtHL6T1A1rXELPe9A",
+      "stop_reason": "end_turn",
+      "text": "Today's team meeting is at 15:30, in room B (moved from its usual slot).",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 56,
+        "output_tokens": 69,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.002005
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "39cd8c6b3b5044d1f2cc0f897014d6c470ab3bbd135c67e164f2b9229aecd320",
+      "request_id": "req_011Ci2MdtN38qcc3WWkS7cqk",
+      "stop_reason": "end_turn",
+      "text": "The courier collects at 16:15 today.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 49,
+        "output_tokens": 35,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00112
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "courier",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "457268f14fd2d24012dc38b0a568439c645c5f953ea1d210dcb5a50d6752255e",
+      "request_id": "req_011Ci2MdvZzWpy1M27RuARaD",
+      "stop_reason": "end_turn",
+      "text": "The courier collects at **16:15** today.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 48,
+        "output_tokens": 130,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00349
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "3cecbf2da27ba1eaca4ad932bb9362e7502c2a844dffad4d7f710dc4c4877808",
+      "request_id": "req_011Ci2MdwaGhn9X9cFtEQfuz",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer — the second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 58,
+        "output_tokens": 58,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00174
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "printer",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "fb3e8d3684726f5f96c5a041fbc438c69fa80fea79ccc22f2f4756e0ca241df1",
+      "request_id": "req_011Ci2Mdz3MGtM3TsMqWCgJU",
+      "stop_reason": "end_turn",
+      "text": "Use the first-floor printer — the second-floor one is out of toner.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 57,
+        "output_tokens": 69,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00201
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "f020eeeea0657c0e49a05f50d1bc38fa002ebe8e61f56f67427c0ad9c5e67790",
+      "request_id": "req_011Ci2Me2Eor4mJt77FtsJWK",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch is coming from Petra's Deli, arriving at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 64,
+        "output_tokens": 51,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.001595
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "lunch",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "3f7d82a267710471952e3c167d72ef30525ead41b6ecab5c7f3a7e437db953e1",
+      "request_id": "req_011Ci2Me3JoL4B8bvHweEvXp",
+      "stop_reason": "end_turn",
+      "text": "Today's lunch is coming from Petra's Deli, arriving at 12:45.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 63,
+        "output_tokens": 108,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003015
+    }
+  ]
+}

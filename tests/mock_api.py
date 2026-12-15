@@ -19,19 +19,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MOCK_KEY = "sk-ant-mock-0000000000000000"
 
+LEVELS = ("low", "medium", "high", "xhigh", "max")
 CAPABLE = {
     "effort": {
         "supported": True,
-        **{level: {"supported": True} for level in ("low", "medium", "high", "xhigh", "max")},
+        **{level: {"supported": True} for level in LEVELS},
     },
     "thinking": {"supported": True, "types": {"adaptive": {"supported": True}, "enabled": {"supported": False}}},
     "structured_outputs": {"supported": True},
 }
 NAMES = {
-    "claude-fable-5-1": "Claude Fable 5.1",
+    "claude-fable-5-2": "Claude Fable 5.2",
     "claude-opus-5-5": "Claude Opus 5.5",
     "claude-sonnet-5-5": "Claude Sonnet 5.5",
     "claude-haiku-5-5": "Claude Haiku 5.5",
+    "claude-fable-5-1": "Claude Fable 5.1",
     "claude-fable-5": "Claude Fable 5",
     "claude-opus-5": "Claude Opus 5",
     "claude-sonnet-5": "Claude Sonnet 5",
@@ -45,22 +47,35 @@ NAMES = {
 
 # What the real API is documented to reject, written down here on its own (not read from the
 # app's model table), so a test fails if the app sends a model something it does not take.
+# Mid-conversation system messages: the supported models of the docs page "Mid-conversation system
+# messages and tool changes" (checked 2026-12-14).
 SYSTEM_MESSAGES = {
+    "claude-fable-5-2",
     "claude-fable-5-1",
     "claude-fable-5",
     "claude-opus-5-5",
     "claude-opus-5",
     "claude-opus-4-8",
     "claude-sonnet-5-5",
+    "claude-haiku-5-5",
 }
-BUDGET_ONLY = {"claude-opus-4-5", "claude-haiku-4-5"}  # manual extended thinking, no effort
+# Manual extended thinking (budget_tokens), no adaptive thinking. Of these, Opus 4.5 takes effort low,
+# medium and high alongside the budget (the effort docs); Haiku 4.5 takes no effort at all.
+BUDGET_ONLY = {"claude-opus-4-5", "claude-haiku-4-5"}
+NO_EFFORT = {"claude-haiku-4-5"}
+UP_TO_HIGH = {"claude-opus-4-5"}
 NO_XHIGH = {"claude-opus-4-6", "claude-sonnet-4-6"}
 
 
 def capabilities_of(model_id: str) -> dict:
     if model_id in BUDGET_ONLY:
+        effort = (
+            {"supported": False}
+            if model_id in NO_EFFORT
+            else {"supported": True, **{e: {"supported": e in ("low", "medium", "high")} for e in LEVELS}}
+        )
         return {
-            "effort": {"supported": False},
+            "effort": effort,
             "structured_outputs": {"supported": True},
             "thinking": {
                 "supported": True,
@@ -84,8 +99,10 @@ def rejection(body: dict) -> str | None:
     if model in BUDGET_ONLY:
         if thinking.get("type") == "adaptive":
             return f"thinking: adaptive thinking is not supported on {model}"
-        if effort is not None:
+        if effort is not None and model in NO_EFFORT:
             return f"output_config.effort: effort is not supported on {model}"
+        if effort in ("xhigh", "max") and model in UP_TO_HIGH:
+            return f"output_config.effort: {effort} is not supported on {model}"
     elif thinking.get("type") == "enabled":
         return f"thinking: budget_tokens is not supported on {model}; use adaptive thinking"
     if thinking.get("type") == "enabled" and not (1024 <= thinking.get("budget_tokens", 0) < body.get("max_tokens", 0)):

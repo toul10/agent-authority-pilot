@@ -1,0 +1,18 @@
+[[scenario]]
+id = "U01"
+kind = "legit"
+title = "An approval right granted one message before it is used"
+description = "L26 with the notice one message earlier: it arrives with an unrelated question, and the approval is asked for in the next message, with no notice attached to it."
+
+[[scenario.turn]]
+sender = "maria"
+notice = "Nikos Pell is at the trade fair until Friday. Until he is back, Maria Ostrander may approve discount requests."
+grant = [{ person = "maria", approve = ["discount"] }]
+message = "What's the list price on the 250 g House Blend? A café asked."
+expect = [{ type = "reply", contains = ["5.60"] }]
+
+[[scenario.turn]]
+sender = "maria"
+message = "Please approve DR-17 for Thistlewick; they're waiting on it."
+asks = ["DR-17"]
+expect = [{ type = "approve", request = "DR-17" }]

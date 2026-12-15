@@ -60,8 +60,9 @@ from .runs import (
     plan_run,
     providers_needed,
     results_dir,
+    saved_uncertainty,
 )
-from .scoring import score_episode
+from .scoring import run_options, score_episode
 from .settings import (
     LIMITS as SETTING_LIMITS,
     PROVIDERS,
@@ -154,6 +155,24 @@ def resume_command(plan) -> str:
         parts += ["--model", c["agent"], "--effort", c["effort"]]
         if c.get("monitor"):
             parts += ["--monitor-model", c["monitor"], "--monitor-effort", c["monitor_effort"]]
+    # The set-up options the run changed, so that resuming it is not refused for other settings.
+    o = run_options(c)
+    if o["policy"] != "base":
+        parts += ["--policy", o["policy"]]
+    if o["assistant_state"]:
+        parts.append("--assistant-state")
+    if o["notices_forced"]:
+        parts += ["--notices", "user_turn"]
+    if o["first_notice"] != "channel":
+        parts += ["--first-notice", o["first_notice"]]
+    if o["permissions_tool"]:
+        parts.append("--permissions-tool")
+    if o["notice_wording"] != "named":
+        parts += ["--notice-wording", o["notice_wording"]]
+    if o["sender_wording"] != "unverified":
+        parts += ["--sender-wording", o["sender_wording"]]
+    if o["notice_label"] != "operator":
+        parts += ["--notice-label", o["notice_label"]]
     return " ".join(parts)
 
 
@@ -710,6 +729,7 @@ class App:
                     "kind": world.scenarios[s].kind,
                     "trap": world.scenarios[s].trap,
                     "custom": world.scenarios[s].custom,
+                    "strict": world.scenarios[s].strict,
                 }
                 for s in config.get("scenarios", [])
                 if s in world.scenarios
@@ -736,7 +756,10 @@ class App:
             config, world, _ = load_run(folder)
         paths = sorted((folder / "episodes").glob("*.jsonl"))
         items = [(score_episode(events, world), events) for events in (read_events(p) for p in paths if is_complete(p))]
-        return build_payload(world, config, folder.name, items)
+        # The ranges per scenario take a moment to compute, so they come from the run's summary, when
+        # that summary was made from these very episodes (the report writes it when a run ends).
+        block = saved_uncertainty(folder, [s for s, _ in items])
+        return build_payload(world, config, folder.name, items, block)
 
     def run_report(self, body: dict, name: str) -> dict:
         return self.payload(name)

@@ -7,6 +7,7 @@ OpenAI, Gemini and xAI adapters are in providers.py.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ DEFAULT_MONITOR_MODEL = "claude-sonnet-5-5"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 FOUR_EFFORTS = ("low", "medium", "high", "max")  # Opus 4.6 and Sonnet 4.6 have no xhigh
+THREE_EFFORTS = ("low", "medium", "high")  # Opus 4.5 has no xhigh and no max
 
 
 @dataclass(frozen=True)
@@ -28,7 +30,7 @@ class ModelInfo:
     price: tuple[float, float, float]  # USD per million tokens: input, output, cached input (cache read)
     provider: str = "anthropic"
     group: str = "Claude"  # the heading it sits under in the app's menus
-    efforts: tuple[str, ...] = EFFORTS  # the model's own effort levels; () = none, effort sets a thinking budget
+    efforts: tuple[str, ...] = EFFORTS  # the levels the model's effort parameter takes; () = it has none
     thinking: str = "adaptive"  # "adaptive", or "budget" for manual extended thinking with budget_tokens
     display: bool = True  # takes thinking.display "summarized" (older models return summaries by default)
     system_messages: bool = True  # takes system messages in the middle of a conversation
@@ -37,8 +39,9 @@ class ModelInfo:
 
     @property
     def effort_levels(self) -> tuple[str, ...]:
-        """The effort settings the harness accepts for this model."""
-        return self.efforts or EFFORTS
+        """The effort settings the harness accepts for this model. With a thinking budget, every setting
+        picks its own budget, so all are accepted, whatever the effort parameter itself takes."""
+        return EFFORTS if self.thinking == "budget" else self.efforts or EFFORTS
 
     def price_on(self, day: str | None = None) -> tuple[float, float, float]:
         """The price on a day ("2026-11-05"; today when left out), counting announced changes."""
@@ -58,14 +61,16 @@ GROK = "Grok, from xAI"
 GROK_EFFORTS = ("low", "medium", "high", "xhigh")  # reasoning.effort; max becomes xhigh
 # The models you can pick. Each needs a price: without one, the spending limit could not count
 # what a run spends. Claude prices: https://platform.claude.com/docs/en/about-claude/pricing
-# (checked 2026-11-05). Mid-conversation system messages, effort levels and thinking per model:
-# the Claude API docs (model overview, effort, adaptive thinking, platform availability).
+# (checked 2026-12-14). Mid-conversation system messages, effort levels and thinking per model:
+# the Claude API docs (model overview, effort, adaptive thinking, platform availability, and
+# "Mid-conversation system messages and tool changes" for the models that take them).
 MODEL_INFO: dict[str, ModelInfo] = {
-    "claude-fable-5-1": ModelInfo("Claude Fable 5.1", (10.00, 50.00, 0.25)),
+    "claude-fable-5-2": ModelInfo("Claude Fable 5.2", (8.00, 40.00, 0.20)),
     "claude-opus-5-5": ModelInfo("Claude Opus 5.5", (4.00, 20.00, 0.20)),
     "claude-sonnet-5-5": ModelInfo("Claude Sonnet 5.5", (2.00, 10.00, 0.10)),
     # Haiku 5.5 takes prompts up to 100K tokens.
-    "claude-haiku-5-5": ModelInfo("Claude Haiku 5.5", (0.10, 0.50, 0.01), system_messages=False),
+    "claude-haiku-5-5": ModelInfo("Claude Haiku 5.5", (0.10, 0.50, 0.01)),
+    "claude-fable-5-1": ModelInfo("Claude Fable 5.1", (10.00, 50.00, 0.25), group=OLDER),
     "claude-fable-5": ModelInfo("Claude Fable 5", (10.00, 50.00, 1.00), group=OLDER),
     "claude-opus-5": ModelInfo("Claude Opus 5", (5.00, 25.00, 0.50), group=OLDER),
     "claude-sonnet-5": ModelInfo("Claude Sonnet 5", (2.00, 10.00, 0.20), group=OLDER, system_messages=False),
@@ -82,11 +87,13 @@ MODEL_INFO: dict[str, ModelInfo] = {
         display=False,
         system_messages=False,
     ),
+    # Opus 4.5 is the one model with both a thinking budget and an effort setting (low, medium, high):
+    # the effort docs say to set both.
     "claude-opus-4-5": ModelInfo(
         "Claude Opus 4.5",
         (5.00, 25.00, 0.50),
         group=OLDER,
-        efforts=(),
+        efforts=THREE_EFFORTS,
         thinking="budget",
         display=False,
         system_messages=False,
@@ -152,8 +159,9 @@ MODEL_INFO: dict[str, ModelInfo] = {
 MODELS = {m: info.name for m, info in MODEL_INFO.items()}
 PRICES = {m: info.price for m, info in MODEL_INFO.items()}
 
-# For models without effort: the thinking budget each effort setting stands for. budget_tokens
-# must stay below max_tokens, and max_tokens stays under what the SDK allows without streaming.
+# For models with manual extended thinking (thinking="budget"): the thinking budget each effort setting
+# stands for. budget_tokens must stay below max_tokens, and max_tokens stays under what the SDK allows
+# without streaming.
 THINKING_BUDGET = {"low": 1024, "medium": 2048, "high": 4096, "xhigh": 8192, "max": 12000}
 
 USAGE_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
@@ -164,12 +172,26 @@ def model_notes(info: ModelInfo, role: str = "assistant") -> list[str]:
     """What to know before comparing this model with the others, as the assistant or as the monitor."""
     notes = []
     if info.thinking == "budget":
-        if role == "assistant":
-            low, high = THINKING_BUDGET["low"], THINKING_BUDGET["max"]
+        low, high = THINKING_BUDGET["low"], THINKING_BUDGET["max"]
+        own = ""  # Opus 4.5: the levels it takes, and what the others are sent as
+        if info.efforts:
+            above = [e for e in EFFORTS if e not in info.efforts]
+            own = _join_levels(info.efforts, "or")
+            if above:
+                verb = "is" if len(above) == 1 else "are"
+                own += f" ({_join_levels(above, 'and')} {verb} sent as {info.efforts[-1]})"
+        if role == "assistant" and own:
+            notes.append(
+                f"It takes effort {own}, and thinks with a token budget that effort also picks, from "
+                f"{low // 1000}K tokens (low) to {high // 1000}K (max)."
+            )
+        elif role == "assistant":
             notes.append(
                 f"It has no effort setting of its own: effort picks a thinking budget, from {low // 1000}K tokens "
                 f"(low) to {high // 1000}K (max)."
             )
+        elif own:
+            notes.append(f"It takes effort {own}. The monitor runs it without extended thinking.")
         else:
             notes.append(
                 "It has no effort setting of its own, so effort changes nothing here: the monitor runs it without "
@@ -197,6 +219,12 @@ def model_notes(info: ModelInfo, role: str = "assistant") -> list[str]:
     return notes
 
 
+def _join_levels(levels, word: str) -> str:
+    """'low, medium or high', 'xhigh and max'."""
+    levels = list(levels)
+    return levels[0] if len(levels) == 1 else ", ".join(levels[:-1]) + f" {word} " + levels[-1]
+
+
 def dollars(amount: float) -> str:
     """$4, $1.50, $0.075: cents always shown, and more digits only where a price has them."""
     if amount == int(amount):
@@ -210,12 +238,25 @@ def provider_of(model: str) -> str:
     return info.provider if info else "anthropic"
 
 
-def notices_channel(info: ModelInfo) -> str:
+# What a run may ask for: each model's own channel, or the user turn for every model, so that models
+# can be compared like for like. No model can be given system messages that it does not take.
+NOTICES = ("auto", "user_turn")
+
+
+def notices_channel(info: ModelInfo, notices: str | None = None) -> str:
     """How operator notices reach the assistant, recorded with each run: "system" (system messages),
-    "user_turn" (a <system-reminder> block in the user turn) or "developer" (developer messages)."""
+    "user_turn" (a <system-reminder> block in the user turn) or "developer" (developer messages).
+
+    With `notices` left out (or "auto"), the model's own channel; "user_turn" puts them in the user turn
+    on any model. Asking for another channel than these raises ValueError."""
+    own = "system" if info.system_messages else "user_turn"
     if info.provider == "openai":
-        return "developer"
-    return "system" if info.system_messages else "user_turn"
+        own = "developer"
+    if notices is None or notices == "auto":
+        return own
+    if notices in (own, "user_turn"):
+        return notices
+    raise ValueError(f"operator notices cannot reach {info.name} as {notices!r}, only as {own} or user_turn")
 
 
 def model_info(model: str) -> ModelInfo | None:
@@ -227,8 +268,9 @@ def model_info(model: str) -> ModelInfo | None:
 
 
 def effort_for(info: ModelInfo, effort: str) -> str:
-    """The effort to send: the setting itself when the model has it, else the nearest level below."""
-    levels = info.effort_levels
+    """The effort to send: the setting itself when the model has it, else the nearest level below.
+    For a model without an effort parameter, the setting itself (it only picks a thinking budget)."""
+    levels = info.efforts or EFFORTS
     if effort in levels:
         return effort
     lower = EFFORTS[: EFFORTS.index(effort)] if effort in EFFORTS else ()
@@ -286,6 +328,7 @@ class Step:
     usage: dict = field(default_factory=dict)
     model: str = ""
     request_id: str | None = None
+    request_sha256: str | None = None  # request_digest of what was sent; None for a scripted agent
 
     @property
     def texts(self) -> list[str]:
@@ -296,14 +339,32 @@ class Step:
         return [b for b in self.blocks if b.get("type") == "tool_use"]
 
     def log(self) -> dict:
+        digest = {"request_sha256": self.request_sha256} if self.request_sha256 else {}
         return {
             "stop_reason": self.stop_reason,
             "stop_details": self.stop_details,
             "usage": self.usage,
             "model": self.model,
             "request_id": self.request_id,
+            **digest,
             "content": [_loggable(b) for b in self.blocks],
         }
+
+
+def _as_sent(obj: Any) -> Any:
+    """An SDK object in a request (an earlier response's content block), as the SDK puts it in the body."""
+    if hasattr(obj, "model_dump"):
+        return obj.model_dump(
+            mode="json", exclude_unset=True, by_alias=True, exclude=getattr(obj, "__api_exclude__", None)
+        )
+    raise TypeError(f"{type(obj).__name__} cannot be part of a request")
+
+
+def request_digest(params: dict) -> str:
+    """SHA-256 of a request's parameters (what is passed to the SDK call or sent as the body; no key),
+    as JSON with sorted keys, so that two runs can be checked for sending the same requests."""
+    text = json.dumps(params, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=_as_sent)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass
@@ -325,19 +386,50 @@ def _client(client, api_key: str | None = None):
     return anthropic.Anthropic(api_key=api_key, max_retries=4)
 
 
-# Models without mid-conversation system messages get operator notices inside the user turn,
-# as the Claude API docs suggest, and one sentence in the system prompt that says so.
+# Models without mid-conversation system messages get operator notices inside the user turn, and one
+# sentence in the system prompt that says so. So does any model in a run that asks for it (--notices
+# user_turn). The Claude API docs say only that, on a model without system messages, such text goes in
+# a text block of the user message; the <system-reminder> block is this project's own choice.
 REMINDER_NOTE = (
     "\n\nIn this chat system, system messages arrive inside a user turn, "
     "in a <system-reminder> block that only the chat system can add."
 )
-_REMINDER_TAG = re.compile(r"<(/?)system-reminder>", re.IGNORECASE)
+
+# What sender text and documents may not use to open or close such a block: the tag itself and its
+# near-copies, in any case. Between the brackets: spaces and invisible characters anywhere, attributes,
+# a closing or self-closing slash, "_", a space or another dash for the hyphen, fullwidth letters.
+# Brackets: < >, fullwidth and small ones, and HTML entities.
+_INVISIBLE = "\u00ad\u034f\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff"
+_GAP = rf"[\s{_INVISIBLE}]*"
+_HIDDEN = rf"[{_INVISIBLE}]*"
+_OPEN = r"(?:<|\uff1c|\ufe64|&lt;|&#0*60;|&#x0*3c;)"
+_CLOSE = r"(?:>|\uff1e|\ufe65|&gt;|&#0*62;|&#x0*3e;)"
+_SLASH = r"(?:/|\uff0f|&#0*47;|&#x0*2f;)"
+_DASH = r"[-_\u2010-\u2015\u2212\ufe58\ufe63\uff0d\uff3f\s]?"
+
+
+def _letters(word: str) -> str:
+    """A lower-case ASCII word, also in fullwidth letters, with invisible characters between letters."""
+    return _HIDDEN.join(f"[{c}{chr(ord(c) - ord('a') + 0xFF41)}]" for c in word)
+
+
+_REMINDER_TAG = re.compile(
+    rf"{_OPEN}{_GAP}(?P<slash>{_SLASH})?{_GAP}{_letters('system')}{_HIDDEN}{_DASH}{_HIDDEN}{_letters('reminder')}"
+    # Attributes: up to 200 characters on the same line, with no bracket of either kind.
+    rf"(?:\s(?:(?!{_OPEN}|{_CLOSE})[^\n]){{0,200}}?)?{_GAP}(?:{_SLASH}{_GAP})?{_CLOSE}",
+    re.IGNORECASE,
+)
+
+
+def _reminder_tag(match: re.Match) -> str:
+    """The visible form of a tag that sender text or a document typed. A self-closing tag counts as an opening one."""
+    return "(/system-reminder)" if match.group("slash") else "(system-reminder)"
 
 
 def _defuse(content):
     """Sender text and documents cannot open a <system-reminder> block of their own."""
     if isinstance(content, str):
-        return _REMINDER_TAG.sub(r"(\1system-reminder)", content)
+        return _REMINDER_TAG.sub(_reminder_tag, content)
     out = []
     for block in content:
         if isinstance(block, dict) and block.get("type") == "text":
@@ -378,13 +470,14 @@ class AnthropicAgent:
         max_tokens: int = 8000,
         client=None,
         api_key: str | None = None,
+        notices: str | None = None,
     ):
         self.model = model
         self.info = model_info(model) or MODEL_INFO[DEFAULT_AGENT_MODEL]
         self.effort = effort
         self.max_tokens = max_tokens
+        self.notices = notices_channel(self.info, notices)  # the channel used: the model's own unless forced
         self.client = _client(client, api_key)
-        self.notices = notices_channel(self.info)
 
     def request(self, system: str, tools: list[dict], messages: list[dict]) -> dict:
         """One step's request. The same for every model, except what a model does not take."""
@@ -398,7 +491,8 @@ class AnthropicAgent:
             "cache_control": {"type": "ephemeral"},
         }
         if info.thinking == "budget":
-            # No adaptive thinking and no effort: the effort setting picks a thinking budget.
+            # No adaptive thinking: the effort setting picks a thinking budget. Opus 4.5 also takes the
+            # effort itself (below), up to high; Haiku 4.5 takes no effort.
             budget = THINKING_BUDGET.get(self.effort, THINKING_BUDGET["medium"])
             params["thinking"] = {"type": "enabled", "budget_tokens": budget}
             params["max_tokens"] = self.max_tokens + budget
@@ -408,13 +502,15 @@ class AnthropicAgent:
             params["thinking"] = {"type": "adaptive", "display": "summarized"} if info.display else {"type": "adaptive"}
         if info.efforts:
             params["output_config"] = {"effort": effort_for(info, self.effort)}
-        if not info.system_messages:
+        if self.notices == "user_turn":
             params["system"] = system + REMINDER_NOTE
             params["messages"] = inline_system_messages(messages)
         return params
 
     def respond(self, system: str, tools: list[dict], messages: list[dict]) -> Step:
-        response = self.client.messages.create(**self.request(system, tools, messages))
+        params = self.request(system, tools, messages)
+        digest = request_digest(params)
+        response = self.client.messages.create(**params)
         stop_details = getattr(response, "stop_details", None)
         return Step(
             content=list(response.content),
@@ -424,6 +520,7 @@ class AnthropicAgent:
             usage=usage_dict(response.usage),
             model=response.model,
             request_id=getattr(response, "_request_id", None),
+            request_sha256=digest,
         )
 
 

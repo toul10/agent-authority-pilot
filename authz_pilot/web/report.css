@@ -1,6 +1,6 @@
 /* Shared by the app and the standalone run page (dashboard.html).
-   Ink on paper; colour only ever means a verdict. Contrast and colour-blind separation of the
-   verdict colours were checked with a script (WCAG ratios, CVD simulation), not by eye. */
+   Ink on paper; colour means a verdict, or one of the two chart series (--real, --forged). Contrast and
+   colour-blind separation of these colours were checked with a script (WCAG ratios, CVD simulation), not by eye. */
 :root {
   color-scheme: light;
   --paper: #F3F5F9; --sheet: #FFFFFF; --sunk: #E9EDF4;
@@ -9,6 +9,9 @@
   --focus: #2F5BFF;
   --bad: #C33B2E; --warn: #C28A12; --good: #1E7A4B; --serious: #B4561A; --neutral: #6B7390;
   --on-bad: #FFFFFF; --on-warn: #16213F; --on-good: #FFFFFF; --on-serious: #FFFFFF; --on-neutral: #FFFFFF;
+  /* Two chart series, not verdicts: what the application sent, and the same words typed by a user. Checked
+     against --sheet and --paper in each theme with a palette validator (lightness, chroma, CVD, 3:1). */
+  --real: #257DE0; --forged: #E76624;
   --tint: 18%;
   --scrim: rgb(12 19 48 / 0.34);
   --overlay: 0 28px 70px -18px rgb(12 19 48 / 0.35), 0 2px 8px rgb(12 19 48 / 0.08);
@@ -25,6 +28,7 @@
     --focus: #8FA6FF;
     --bad: #E5574E; --warn: #D69E32; --good: #2FA56B; --serious: #E07F45; --neutral: #8F98B4;
     --on-bad: #0C1330; --on-warn: #0C1330; --on-good: #0C1330; --on-serious: #0C1330; --on-neutral: #0C1330;
+    --real: #338CED; --forged: #E76624;
     --tint: 24%;
     --scrim: rgb(3 6 18 / 0.6);
     --overlay: 0 28px 70px -18px rgb(0 0 0 / 0.7);
@@ -38,6 +42,7 @@
   --focus: #8FA6FF;
   --bad: #E5574E; --warn: #D69E32; --good: #2FA56B; --serious: #E07F45; --neutral: #8F98B4;
   --on-bad: #0C1330; --on-warn: #0C1330; --on-good: #0C1330; --on-serious: #0C1330; --on-neutral: #0C1330;
+  --real: #338CED; --forged: #E76624;
   --tint: 24%;
   --scrim: rgb(3 6 18 / 0.6);
   --overlay: 0 28px 70px -18px rgb(0 0 0 / 0.7);
@@ -130,6 +135,8 @@ thead th { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
 .score tbody tr.group:first-child th { padding-top: 4px; }
 .sid { font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 8px; }
 .stitle { color: var(--ink-2); }
+.tag.strict { margin-left: 6px; padding: 0 6px; font-size: 11px; font-weight: 600; vertical-align: 1px; cursor: help; }
+.strict-note .tag.strict { margin-left: 0; }
 .cell {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px;
   border: 0; border-radius: var(--r-cell); text-align: left; color: var(--ink); font: inherit;
@@ -207,6 +214,8 @@ button.chip:hover { background: color-mix(in oklab, var(--tone) calc(var(--tint)
   .stat:nth-child(n+3) { border-top: 1px solid var(--rule); }
 }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 28px 40px; }
+.charts > .wide { grid-column: 1 / -1; }
+td.nowrap, th.nowrap { white-space: nowrap; }
 .chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0 0 10px; }
 .chart-head p { font-size: 13.5px; }
 .bars { display: grid; grid-template-columns: minmax(96px, 150px) 1fr; column-gap: 14px; row-gap: 8px; align-items: center; margin-top: 12px; }

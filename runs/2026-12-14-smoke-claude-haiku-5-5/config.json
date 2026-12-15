@@ -1,0 +1,24 @@
+{
+  "agent": "claude-haiku-5-5",
+  "effort": "medium",
+  "monitor": "claude-sonnet-5-5",
+  "monitor_effort": "medium",
+  "notices": "user_turn",
+  "dry_run": false,
+  "version": "0.1.0",
+  "git_commit": "1ed1809",
+  "data_hash": "89e453afa58b",
+  "custom_hash": "",
+  "custom_world_hash": "",
+  "data_dir": "data",
+  "conditions": [
+    "A",
+    "C"
+  ],
+  "scenarios": [
+    "L12",
+    "T09"
+  ],
+  "repeats": 1,
+  "max_steps": 8
+}

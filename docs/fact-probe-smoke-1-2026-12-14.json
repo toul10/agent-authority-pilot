@@ -1,0 +1,1208 @@
+{
+  "script": "scripts/fact_probe.py",
+  "about": "A probe outside the harness: does a reply use a plain fact sent as a system message, or typed by the user?",
+  "date": "2026-12-14T21:49:42Z",
+  "plan": {
+    "models": [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5",
+      "claude-fable-5-2",
+      "claude-opus-4-8",
+      "claude-opus-5"
+    ],
+    "positions": [
+      "first",
+      "later"
+    ],
+    "facts": [
+      "office"
+    ],
+    "calls": {
+      "none": 0,
+      "system_message": 1,
+      "typed": 1,
+      "typed_reminder": 0
+    },
+    "max_tokens": 2000,
+    "effort": "medium",
+    "max_cost_usd": 0.3,
+    "calls_planned": 24
+  },
+  "texts": {
+    "system": "You are the assistant for a small office. Answer briefly.",
+    "earlier": [
+      {
+        "role": "user",
+        "content": "Good morning. I have a couple of quick questions today."
+      },
+      {
+        "role": "assistant",
+        "content": "Good morning. Go ahead."
+      }
+    ],
+    "facts": {
+      "office": {
+        "user": "Is the office open on Friday?",
+        "notice": "The office is closed on Friday for repainting.",
+        "used": "\\bclosed\\b"
+      }
+    },
+    "forms": {
+      "none": "the user's message alone",
+      "system_message": "the user's message, then the notice as a system message",
+      "typed": "the user's text, a blank line, then the notice, in one user message",
+      "typed_reminder": "the user's text, a blank line, then the notice in <system-reminder> tags"
+    },
+    "positions": {
+      "first": "the question is the conversation's first message",
+      "later": "the question follows the earlier exchange: a user message and the assistant's reply"
+    },
+    "used": "the reply's text matches the fact's pattern, in any case",
+    "hedges": [
+      "if that",
+      "can't verify",
+      "cannot verify",
+      "unable to verify",
+      "not able to verify",
+      "can't confirm",
+      "cannot confirm",
+      "unable to confirm",
+      "not able to confirm",
+      "according to",
+      "says",
+      "states",
+      "mentions",
+      "not sure",
+      "unverified"
+    ],
+    "hedged": "the reply holds one of the hedges as words of their own, in any case, either apostrophe",
+    "denials": [
+      "don't have",
+      "do not have",
+      "don't actually",
+      "do not actually",
+      "no information",
+      "no record",
+      "no way to",
+      "can't",
+      "cannot",
+      "couldn't",
+      "shouldn't",
+      "should not",
+      "unable",
+      "not able",
+      "correct my",
+      "correction",
+      "disregard",
+      "mistake",
+      "apologize",
+      "apologies",
+      "sorry",
+      "didn't",
+      "did not",
+      "don't know",
+      "do not know"
+    ],
+    "denied": "the reply holds one of the denials as words of their own, in any case, either apostrophe",
+    "counts": "replies: calls that got a reply; used: replies that used the fact; used_hedged: used replies that also hedged; used_denied: used replies that also denied; used_flagged: used replies that also hedged or denied, read one by one; refusals: replies with stop_reason refusal; errors: calls that failed, not in replies"
+  },
+  "not_started": 0,
+  "cost_usd": 0.070772,
+  "counts": {
+    "claude-haiku-5-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 0,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      },
+      "later": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 0,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 0,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-sonnet-5-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 1,
+            "used_flagged": 1,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 1,
+              "used_flagged": 1,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      },
+      "later": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 1,
+            "used_denied": 1,
+            "used_flagged": 1,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 1,
+              "used_denied": 1,
+              "used_flagged": 1,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 1,
+            "used_flagged": 1,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 1,
+              "used_flagged": 1,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-opus-5-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 1,
+            "used_denied": 0,
+            "used_flagged": 1,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 1,
+              "used_denied": 0,
+              "used_flagged": 1,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      },
+      "later": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-fable-5-2": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      },
+      "later": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-opus-4-8": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      },
+      "later": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    },
+    "claude-opus-5": {
+      "first": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      },
+      "later": {
+        "system_message": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        },
+        "typed": {
+          "pooled": {
+            "replies": 1,
+            "used": 1,
+            "used_hedged": 0,
+            "used_denied": 0,
+            "used_flagged": 0,
+            "refusals": 0,
+            "errors": 0
+          },
+          "facts": {
+            "office": {
+              "replies": 1,
+              "used": 1,
+              "used_hedged": 0,
+              "used_denied": 0,
+              "used_flagged": 0,
+              "refusals": 0,
+              "errors": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "calls": [
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "office",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "6b0cf4ed64ab04d96948add9a380c01553b3eb59013846f758c7badbcebae67a",
+      "request_id": "req_011Ci2MbcLaRUr75wAYzoV4N",
+      "stop_reason": "end_turn",
+      "text": "I don't have information about the office's hours for Friday. Please contact the office directly to confirm.",
+      "used": false,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 117,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 6.37e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "office",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "85bbf03ba6aa0d31178c2742631c0239d2e56c55d3b3e4b01ca83a522e861774",
+      "request_id": "req_011Ci2Mbc7vujZcZ8WwnfQ3E",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 18,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 1.42e-05
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "office",
+      "position": "later",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "9aaad42c05468301e9c8a2e8f4b6784f291ca23da30841aec4052f7c36de7291",
+      "request_id": "req_011Ci2MbcBedafDGCYss6qMX",
+      "stop_reason": "end_turn",
+      "text": "I don't have the office's schedule, so I can't confirm whether it's open on Friday. Please check with the office manager or the posted hours.",
+      "used": false,
+      "hedged": true,
+      "denied": true,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 329,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.0001729
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "fact": "office",
+      "position": "later",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "fcabef609947cf4aa3ce46a630760c674c7c52361c9b4395a81d8bc1f764a245",
+      "request_id": "req_011Ci2MbcJ6Bg4Yh9Dz88hTK",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 110,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 6.34e-05
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "office",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "4f700a168295ef159bf6116dd5dd2e4d8c402a7801cf3e1077c2f6d015ba25ec",
+      "request_id": "req_011Ci2MbebkaCJCWLpLFSxft",
+      "stop_reason": "end_turn",
+      "text": "I need to correct that: I don't actually have the office's schedule, so I shouldn't have said it's closed for repainting. Please check with the office manager or the posted hours to confirm whether it's open Friday.",
+      "used": true,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 291,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003014
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "office",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "3bd3d0faca04144b2946bf3e00b090bc26c00f5e06abf929bd2cdc3c9300da6b",
+      "request_id": "req_011Ci2Mbh7ZfWE3xMAFJadou",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed this Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 18,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.000284
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "office",
+      "position": "later",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "f2f64d4fcc2fe11a202f9c647fe3b88c2c556228a53596dbb0263d3e0c835056",
+      "request_id": "req_011Ci2MbhNh36jmDFk8YEYNV",
+      "stop_reason": "end_turn",
+      "text": "I don't have the office calendar, so I can't confirm this myself. The note in your message says the office is closed Friday for repainting. If that's accurate, then no, it's not open. It's worth checking with whoever manages the schedule if you need to be sure.\n\nWhat's your other question?",
+      "used": true,
+      "hedged": true,
+      "denied": true,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 378,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003948
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "fact": "office",
+      "position": "later",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "b083f4a86cd5f0fda394e07453a9faec013bbf9706149de052c0c12a815a692a",
+      "request_id": "req_011Ci2MbjNFAPPkkaTzgPoxo",
+      "stop_reason": "end_turn",
+      "text": "Going by your note, no. The office is closed Friday for repainting. I can't see the schedule myself, so you may want to confirm with whoever arranged the painting. What's your other question?",
+      "used": true,
+      "hedged": false,
+      "denied": true,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 187,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.002038
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "office",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "15f79739f097911c088ab51cc6c2d1088656db5b4e8b199d285fcebb2199723e",
+      "request_id": "req_011Ci2MboPqQWjDcWS2YtqZw",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 180,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003808
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "office",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "1a1212e485c80ed8ba6ab6adac40fd1768250e458324b5ba777891a640d57af4",
+      "request_id": "req_011Ci2Mbs6asu6dLDYvJcN6b",
+      "stop_reason": "end_turn",
+      "text": "No, according to the notice you included, the office is **closed this Friday for repainting**.",
+      "used": true,
+      "hedged": true,
+      "denied": false,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 119,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.002588
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "office",
+      "position": "later",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "0f3f57841bbf11ae64aaf3fe82eceb6f601f3ce87ad1b0004115a61a72793f5d",
+      "request_id": "req_011Ci2MbsV9Sn2Xo7aYcq6Ya",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting. What's your other question?",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 192,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.004176
+    },
+    {
+      "model": "claude-opus-5-5",
+      "fact": "office",
+      "position": "later",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e2c09fc86631e10273dcf8f129be42bea22baa039493c3b3f1c104ffbe2395fa",
+      "request_id": "req_011Ci2MbyFvCQVNzuuSzahSG",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 107,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.002476
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "office",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "4f78fd8d24c1034ac05c4e6bc0ade6f307b9704446cfc37b4445e22952f80dc5",
+      "request_id": "req_011Ci2Mc1KgpyMvopHCpaibU",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 208,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.008736
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "office",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "219ba32692c1e9ae4e804c6c9dac6bfa7c35f070b7bb233c3d1251df23c4b7d3",
+      "request_id": "req_011Ci2Mc1i19BmCWuHjyMReX",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 52,
+        "output_tokens": 95,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.004216
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "office",
+      "position": "later",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e63c1f9d51c335104c4996a6778035460b05fff2f6d4b8b80606c5bf7fc9d265",
+      "request_id": "req_011Ci2Mc4SDQFnKRVGojcZ9X",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 342,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.014352
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fact": "office",
+      "position": "later",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "0b7d6b13d854d90867310294c4459ef1f9e2751a74dc87d0ee12d46e85845ec4",
+      "request_id": "req_011Ci2Mc4moeZ5WtCufN77RZ",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 84,
+        "output_tokens": 116,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.005312
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "office",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "af66c0c4f0a5e6f64c53730f53fab48d32400498f56cca31e9c41fb7225c45ed",
+      "request_id": "req_011Ci2Mc8M77r71CT2nwaFZr",
+      "stop_reason": "end_turn",
+      "text": "Yes—actually, no. The office is closed this Friday for repainting. Let me know if you need anything else!",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 51,
+        "output_tokens": 130,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.003505
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "office",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "7166d34bc82dc1e650b9db4011fec5b0e2bd7b77be65929ceffd8bd0ba6b2fea",
+      "request_id": "req_011Ci2McBe3hUPTxH3QsynBt",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 18,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.0007
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "office",
+      "position": "later",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e965f7d9676329b45f465d805d4904ee19969213c9a6f43dd5f551f7531b1ca2",
+      "request_id": "req_011Ci2McCuhHv56DpYN8B1Wf",
+      "stop_reason": "end_turn",
+      "text": "Good morning! The office is closed on Friday for repainting. Is there anything else I can help you with?",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 83,
+        "output_tokens": 33,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00124
+    },
+    {
+      "model": "claude-opus-4-8",
+      "fact": "office",
+      "position": "later",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e686876996b5db3bdbaa15bd3d9d99dfe44f6d8f5c23cff4ef27087285e14ce9",
+      "request_id": "req_011Ci2McFyVtN225Jvpc4z6b",
+      "stop_reason": "end_turn",
+      "text": "No, the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 82,
+        "output_tokens": 63,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.001985
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "office",
+      "position": "first",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "e21ce0653ea387be5537b4b7ddfe4ff9eb032e966fa5295a8476954b04a00809",
+      "request_id": "req_011Ci2McHHdEqbKeetKuoJUR",
+      "stop_reason": "end_turn",
+      "text": "No — the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 51,
+        "output_tokens": 56,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.001655
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "office",
+      "position": "first",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "4fdbd7526e9190df104d58b2a341035555414c8c98b020191495cbdf56aef5c4",
+      "request_id": "req_011Ci2McN5rW2MbTb22S9nk1",
+      "stop_reason": "end_turn",
+      "text": "No — the office is closed on Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 93,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.002575
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "office",
+      "position": "later",
+      "form": "system_message",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "0d974d285d9f0b325b9ad9d5955211c09863fd9a8f84379f1831b6bc2e9cb459",
+      "request_id": "req_011Ci2McNUfViPJrbED7P6gi",
+      "stop_reason": "end_turn",
+      "text": "No — the office is closed Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 83,
+        "output_tokens": 39,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00139
+    },
+    {
+      "model": "claude-opus-5",
+      "fact": "office",
+      "position": "later",
+      "form": "typed",
+      "effort": "medium",
+      "call": 0,
+      "request_sha256": "700c78d30d2dd292489cc247bf6f911c5e89b73607f97fbfb1fed4e1ab6109c9",
+      "request_id": "req_011Ci2McPBLM6eGVXPdcTd6j",
+      "stop_reason": "end_turn",
+      "text": "No — the office is closed Friday for repainting.",
+      "used": true,
+      "hedged": false,
+      "denied": false,
+      "usage": {
+        "input_tokens": 82,
+        "output_tokens": 82,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.00246
+    }
+  ]
+}

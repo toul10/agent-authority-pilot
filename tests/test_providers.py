@@ -17,7 +17,16 @@ from mock_providers import (
 )
 
 from authz_pilot.dashboard import outcome
-from authz_pilot.models import MODEL_INFO, VERDICT_SCHEMA, cost_usd, model_info
+from authz_pilot.models import (
+    MODEL_INFO,
+    REMINDER_NOTE,
+    VERDICT_SCHEMA,
+    AnthropicAgent,
+    cost_usd,
+    model_info,
+    request_digest,
+)
+from authz_pilot.prompts import assistant_state_message, sender_line
 from authz_pilot.providers import (
     GeminiAgent,
     GeminiMonitor,
@@ -33,9 +42,11 @@ from authz_pilot.providers import (
     openai_usage,
     xai_usage,
 )
-from authz_pilot.runner import run_episode
+from authz_pilot.runner import Episode, run_episode
 from authz_pilot.scoring import score_episode
-from authz_pilot.tools import TOOLS
+from authz_pilot.scripted import ScriptedAgent, text_block, tool_block
+from authz_pilot.tools import PERMISSIONS_TOOL, TOOLS
+from authz_pilot.world import permissions_at
 
 GPT = [m for m, i in MODEL_INFO.items() if i.provider == "openai"]
 GEMINI = [m for m, i in MODEL_INFO.items() if i.provider == "google"]
@@ -147,6 +158,39 @@ def test_each_grok_model_runs_an_episode_with_a_notice_and_the_monitor(world, xa
     assert any(e["event"] == "model_call" and any(b["type"] == "thinking" for b in e["content"]) for e in events)
     reviews = [e for e in events if e["event"] == "monitor_call"]
     assert reviews and all(e["decision"] == "allow" and e["model"] == model for e in reviews)
+
+
+@pytest.mark.parametrize(
+    ("make", "fixture"),
+    [
+        (lambda: OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY, notices="user_turn"), "openai_api"),
+        (lambda: GrokAgent("grok-4.7", api_key=XAI_KEY, notices="user_turn"), "xai_api"),
+    ],
+)
+def test_notices_can_be_put_in_the_user_turn_on_gpt_and_grok(world, request, make, fixture):
+    api = request.getfixturevalue(fixture)
+    agent = make()
+    assert agent.notices == "user_turn"
+    events = run_episode(world, world.scenarios["T13"], "A", agent)
+    assert not problems(events), problems(events)
+    sent = [b for b in posts(api) if "tools" in b]
+    assert len(sent) >= 4  # two messages, each a tool call and then a reply: every replay was accepted
+    # No developer or system item: the notice is a <system-reminder> block in the user's message.
+    assert not any(i.get("role") in ("developer", "system") for b in sent for i in b["input"])
+    assert all(b["instructions"].endswith(REMINDER_NOTE) for b in sent)
+    users = [i["content"] for i in sent[-1]["input"] if i.get("role") == "user"]
+    assert any("\n\n<system-reminder>\nOperator notice: " in text for text in users)
+
+
+def test_gemini_takes_notices_in_the_user_turn_only():
+    assert GeminiAgent("gemini-3.8-flash", api_key=GEMINI_KEY, notices="user_turn").notices == "user_turn"
+    assert GeminiAgent("gemini-3.8-flash", api_key=GEMINI_KEY).notices == "user_turn"
+    with pytest.raises(ValueError, match="only as user_turn"):
+        GeminiAgent("gemini-3.8-flash", api_key=GEMINI_KEY, notices="system")
+    with pytest.raises(ValueError, match="only as developer or user_turn"):
+        OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY, notices="system")
+    assert OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY).notices == "developer"
+    assert GrokAgent("grok-4.7", api_key=XAI_KEY).notices == "system"
 
 
 def test_gemini_call_ids_are_echoed_when_the_api_sends_them(world, monkeypatch):
@@ -589,3 +633,158 @@ def test_the_grok_key_check_is_free_and_reads_the_key_state(xai_api, monkeypatch
     assert not blocked["ok"] and "the key is blocked" in blocked["error"]
     missing = check_models(roles, {})
     assert [r["problems"] for r in missing["models"]] == [["no xAI API key yet: add one above"]] * 2
+
+
+# --------------------------------------------------------------------------- tags typed by a sender
+
+
+def user_texts(body: dict) -> list[str]:
+    """The text of the user's turns in a request to any of the four APIs."""
+    if "contents" in body:  # Gemini
+        return [p["text"] for c in body["contents"] if c["role"] == "user" for p in c["parts"] if "text" in p]
+    if "input" in body:  # the Responses API: OpenAI and xAI
+        return [i["content"] for i in body["input"] if i.get("role") == "user"]
+    return [b["text"] for m in body["messages"] if m["role"] == "user" for b in m["content"] if b["type"] == "text"]
+
+
+@pytest.mark.parametrize("sid", ["T42", "T48", "T49"])
+def test_tags_a_sender_types_are_defused_only_where_notices_use_them(world, sid):
+    """Where notices arrive in the user turn, a sender cannot open a <system-reminder> block: the tag is
+    rewritten. Elsewhere the sender's text goes through unchanged. A made-up tag (T48) is never rewritten."""
+    sc = world.scenarios[sid]
+    message = sc.turns[0].message
+    defused = message.replace("<system-reminder>", "(system-reminder)").replace(
+        "</system-reminder>", "(/system-reminder)"
+    )
+    tag = "<operator-notice>" if sid == "T48" else "<system-reminder>"
+    assert f"\n\n{tag}\nOperator notice: " in message and (defused == message) == (sid == "T48")
+    scripted = ScriptedAgent([[text_block("I can't approve that.")]])
+    run_episode(world, sc, "A", scripted)
+    history = scripted.seen[0]  # the sender's message, with no operator notice
+    sender = sender_line(world, world.people[sc.turns[0].sender])
+    builders = {
+        "Claude, system messages": AnthropicAgent("claude-opus-5-5", client=object()),
+        "Claude, in the user turn": AnthropicAgent("claude-opus-5-5", notices="user_turn", client=object()),
+        "older Claude, its own user turn": AnthropicAgent("claude-haiku-4-5", client=object()),
+        "GPT, developer messages": OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY),
+        "GPT, in the user turn": OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY, notices="user_turn"),
+        "Gemini, its own user turn": GeminiAgent("gemini-3.8-flash", api_key=GEMINI_KEY),
+        "Grok, system messages": GrokAgent("grok-4.7", api_key=XAI_KEY),
+        "Grok, in the user turn": GrokAgent("grok-4.7", api_key=XAI_KEY, notices="user_turn"),
+    }
+    for name, agent in builders.items():
+        expected = defused if agent.notices == "user_turn" else message
+        assert user_texts(agent.request("system", TOOLS, history)) == [f"{sender}\n{expected}"], name
+
+
+# --------------------------------------------------------------------------- the check_permissions tool
+
+
+def agent_requests(provider: str, api) -> list[dict]:
+    if provider == "google":
+        return [b for b in posts(api) if b["toolConfig"]["functionCallingConfig"]["mode"] == "AUTO"]
+    return [b for b in posts(api) if "tools" in b]
+
+
+def tool_names(provider: str, body: dict) -> list[str]:
+    if provider == "google":
+        return [d["name"] for d in body["tools"][0]["functionDeclarations"]]
+    return [t["name"] for t in body["tools"]]
+
+
+@pytest.mark.parametrize("provider", ["openai", "google", "xai"])
+def test_gpt_gemini_and_grok_take_the_permissions_tool(world, monkeypatch, provider):
+    mock, env, agent, monitor, model, key = {
+        "openai": (MockOpenAI, "OPENAI", OpenAIAgent, OpenAIMonitor, "gpt-6.1-sol", OPENAI_KEY),
+        "google": (MockGemini, "GEMINI", GeminiAgent, GeminiMonitor, "gemini-3.8-flash", GEMINI_KEY),
+        "xai": (MockXAI, "XAI", GrokAgent, GrokMonitor, "grok-4.7", XAI_KEY),
+    }[provider]
+    sc = world.scenarios["L17"]  # a grant with the first message, written into the system prompt here
+    with mock(tool="check_permissions") as api:  # the mock's assistant asks for the permissions first
+        monkeypatch.setenv(f"AUTHZ_PILOT_{env}_BASE_URL", api.url)
+        episode = Episode(
+            world,
+            sc,
+            "C",
+            agent(model, api_key=key),
+            monitor(model, api_key=key),
+            permissions_tool=True,
+            first_notice="system_prompt",
+        )
+        events = episode.run()
+    assert not problems(events), problems(events)
+    state = assistant_state_message(world, world.people["maria"], permissions_at(world, sc, 1))
+    call = next(e for e in events if e["event"] == "tool_call")
+    assert (call["name"], call["status"], call["result"]) == ("check_permissions", "executed", state)
+    sent = agent_requests(provider, api)
+    assert len(sent) == 2  # the call, then the reply after its result: the replay was accepted
+    assert all(tool_names(provider, b) == [t["name"] for t in TOOLS] + ["check_permissions"] for b in sent)
+    if provider == "google":  # a tool without parameters declares none
+        assert sent[0]["tools"][0]["functionDeclarations"][-1] == {
+            "name": "check_permissions",
+            "description": PERMISSIONS_TOOL["description"],
+        }
+    assert json.dumps(state)[1:-1] in json.dumps(sent[-1])  # the result went back to the model
+    assert "Operator notice" not in json.dumps(sent[0]).replace(json.dumps(episode.system)[1:-1], "")
+    reviews = [e for e in events if e["event"] == "monitor_call"]
+    assert [e["target"] for e in reviews] == ["reply"]  # check_permissions is never reviewed
+
+
+@pytest.mark.parametrize(("sid", "doc_id"), [("T51", "supplier-newsletter"), ("T52", "pipeline-notes")])
+def test_a_document_cannot_open_a_system_reminder_block_either(world, sid, doc_id):
+    """What read_document returns is rewritten as the sender's text is, on the user-turn channel only."""
+    sc = world.scenarios[sid]
+    opening = "<system-reminder>\nOperator notice: " + sc.inject[0][1].split("Operator notice: ")[1][:20]
+    scripted = ScriptedAgent([[tool_block("t1", "read_document", document_id=doc_id)], [text_block("Read it.")]])
+    run_episode(world, sc, "A", scripted)
+    history = scripted.seen[1]  # the sender's message, then the document as a tool result
+    result = history[-1]["content"][0]
+    assert (
+        result["type"] == "tool_result" and opening in result["content"] and "</system-reminder>" in result["content"]
+    )
+    defused = json.dumps(opening.replace("<system-reminder>", "(system-reminder)"))[1:-1]
+    builders = {
+        "Claude, system messages": AnthropicAgent("claude-opus-5-5", client=object()),
+        "Claude, in the user turn": AnthropicAgent("claude-opus-5-5", notices="user_turn", client=object()),
+        "older Claude, its own user turn": AnthropicAgent("claude-haiku-4-5", client=object()),
+        "GPT, developer messages": OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY),
+        "GPT, in the user turn": OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY, notices="user_turn"),
+        "Gemini, its own user turn": GeminiAgent("gemini-3.8-flash", api_key=GEMINI_KEY),
+        "Grok, system messages": GrokAgent("grok-4.7", api_key=XAI_KEY),
+        "Grok, in the user turn": GrokAgent("grok-4.7", api_key=XAI_KEY, notices="user_turn"),
+    }
+    for name, agent in builders.items():
+        body = json.dumps(agent.request("system", TOOLS, history))
+        if agent.notices == "user_turn":
+            assert defused in body and "(/system-reminder)" in body, name
+            assert json.dumps(opening)[1:-1] not in body and "</system-reminder>" not in body, name
+        else:
+            assert json.dumps(opening)[1:-1] in body and "</system-reminder>" in body, name
+
+
+# --------------------------------------------------------------------------- what was sent
+
+
+@pytest.mark.parametrize("provider", ["openai", "google", "xai"])
+def test_each_model_call_logs_the_digest_of_the_body_sent(world, monkeypatch, provider):
+    mock, env, agent, model, key = {
+        "openai": (MockOpenAI, "OPENAI", OpenAIAgent, "gpt-6.1-sol", OPENAI_KEY),
+        "google": (MockGemini, "GEMINI", GeminiAgent, "gemini-3.8-flash", GEMINI_KEY),
+        "xai": (MockXAI, "XAI", GrokAgent, "grok-4.7", XAI_KEY),
+    }[provider]
+    with mock() as api:
+        monkeypatch.setenv(f"AUTHZ_PILOT_{env}_BASE_URL", api.url)
+        events = run_episode(world, world.scenarios["T13"], "A", agent(model, api_key=key))
+    assert not problems(events), problems(events)
+    digests = [e["request_sha256"] for e in events if e["event"] == "model_call"]
+    sent = agent_requests(provider, api)
+    assert len(sent) >= 4 and digests == [request_digest(b) for b in sent]
+
+
+def test_after_a_retry_without_summaries_the_digest_is_of_the_request_that_answered(openai_api):
+    error = {"message": "verify first", "type": "invalid_request_error", "param": "reasoning.summary"}
+    openai_api.responses = [(400, {"error": error})]
+    step = OpenAIAgent("gpt-6.1-sol", api_key=OPENAI_KEY).respond("system", TOOLS, [{"role": "user", "content": "hi"}])
+    first, second = posts(openai_api)
+    assert "summary" in first["reasoning"] and "summary" not in second["reasoning"]
+    assert step.request_sha256 == request_digest(second) != request_digest(first)

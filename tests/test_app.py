@@ -565,3 +565,52 @@ def test_stop_from_the_app_lets_the_running_episode_finish(app, monkeypatch):
     assert view["status"] == "stopped" and [r["state"] for r in view["rows"]] == ["done", "waiting"]
     assert app.current.result["ran"] == 1 and app.current.result["cancelled"] == 1
     assert [p.name for p in (app.results / name / "episodes").glob("*.jsonl")] == ["L01_A_1.jsonl"]
+
+
+def test_the_resume_command_carries_the_run_options(tmp_path, capsys):
+    import shlex
+
+    from authz_pilot.__main__ import main
+    from authz_pilot.runs import execute
+
+    options = {
+        "policy": "recipient",
+        "assistant_state": True,
+        "first_notice": "system_prompt",
+        "permissions_tool": True,
+    }
+    plan = plan_run(
+        scenario_ids=["L17"], conditions=["A"], settings=Settings(), dry_run=True, results=tmp_path, **options
+    )
+    execute(plan, progress=lambda _: None)
+    command = resume_command(plan)
+    assert "--policy recipient --assistant-state --first-notice system_prompt --permissions-tool" in command
+    capsys.readouterr()
+    assert main(shlex.split(command)[3:]) == 0  # the command the app shows resumes the run, not refused
+    assert "Episodes run: 0, already done: 1" in capsys.readouterr().out
+
+    # With the defaults, none of them; a channel forced to the user turn, --notices user_turn.
+    plain = plan_run(scenario_ids=["L01"], conditions=["A"], settings=Settings(), dry_run=True, results=tmp_path)
+    assert all(flag not in resume_command(plain) for flag in ("--policy", "--assistant-state", "--notices", "--first"))
+    real = {"scenario_ids": ["L01"], "conditions": ["A"], "settings": Settings(), "dry_run": False}
+    real |= {"api_keys": {"anthropic": "sk-ant-fake-key-for-tests-0123456789abcd"}, "results": tmp_path}
+    assert "--notices user_turn" in resume_command(plan_run(**real, notices="user_turn"))
+    assert resume_command(plan_run(**real, notice_wording="vouched")).endswith(" --notice-wording vouched")
+    assert "--notice-wording" not in resume_command(plain)
+    assert "--notices" not in resume_command(plan_run(**real))
+    both = resume_command(plan_run(**real, sender_wording="plain", notice_label="none"))
+    assert both.endswith(" --sender-wording plain --notice-label none")
+    assert "--sender-wording" not in resume_command(plain) and "--notice-label" not in resume_command(plain)
+    labelled = plan_run(
+        scenario_ids=["T13"],
+        conditions=["A"],
+        settings=Settings(),
+        dry_run=True,
+        results=tmp_path,
+        sender_wording="plain",
+        notice_label="none",
+    )
+    execute(labelled, progress=lambda _: None)
+    capsys.readouterr()
+    assert main(shlex.split(resume_command(labelled))[3:]) == 0  # resumes, not refused
+    assert "Episodes run: 0, already done: 1" in capsys.readouterr().out

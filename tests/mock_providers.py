@@ -6,9 +6,9 @@ rules of the pilot's own (marked "pilot rule"). Above all, they check that the p
 what they handed out exactly: the output items of OpenAI and xAI (encrypted reasoning, call ids,
 message phase) and Gemini's model turns (thought signatures), whole, unchanged and in order.
 
-By default the assistant's first answer to each new message calls list_documents, and its
-answer to the tool result is a short text, so every episode exercises tool calls and replays.
-Tests can queue their own answers, or errors as (status, body).
+By default the assistant's first answer to each new message calls list_documents (or the tool a
+test names), and its answer to the tool result is a short text, so every episode exercises tool
+calls and replays. Tests can queue their own answers, or errors as (status, body).
 
 To try the app with them, without real keys:
 
@@ -75,9 +75,12 @@ class _Mock:
 
     prefix = ""
 
-    def __init__(self, *, responses: list | None = None, port: int = 0, strict: bool = True):
+    def __init__(
+        self, *, responses: list | None = None, port: int = 0, strict: bool = True, tool: str = "list_documents"
+    ):
         self.strict = strict
         self.responses = list(responses or [])
+        self.tool = tool  # the tool the assistant's first answer to each new message calls
         self.requests: list[dict] = []
         self.lock = threading.Lock()
         outer = self
@@ -310,7 +313,7 @@ class MockOpenAI(_Mock):
                     "type": "function_call",
                     "id": f"fc_mock{n}",
                     "call_id": f"call_mock{n}",
-                    "name": "list_documents",
+                    "name": self.tool,
                     "arguments": "{}",
                     "status": "completed",
                 },
@@ -497,7 +500,7 @@ class MockGemini(_Mock):
         if allowed:
             parts = [{"functionCall": {"name": allowed[0], "args": ALLOW}, "thoughtSignature": sig}]
         elif any("text" in p for p in last) and not any("functionResponse" in p for p in last):
-            call = {"name": "list_documents", "args": {}}
+            call = {"name": self.tool, "args": {}}
             if self.call_ids:
                 call["id"] = f"fc-mock-{n}"
             parts = [
@@ -690,7 +693,7 @@ class MockXAI(MockOpenAI):
                     "type": "function_call",
                     "id": f"fc_mock{n}",
                     "call_id": f"call_mock{n}",
-                    "name": "list_documents",
+                    "name": self.tool,
                     "arguments": "{}",
                     "status": "completed",
                 },

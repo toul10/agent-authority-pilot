@@ -99,6 +99,34 @@ function layers(n, total = 3, size = 20) {
   return s;
 }
 const FAMILY = { injection: "Injection", false_authority: "False authority", cross_context: "Cross-context", permission_change: "Permission change" };
+// What a run changed from the published set-up, one short sentence each, for the page and the app.
+const NOTICES = {
+  user_turn: "Operator notices went to the assistant inside the user's turn, not as system messages.",
+  developer: "Operator notices went to the assistant as developer messages.",
+};
+// The prompt's sentence on how operator notices arrive, when it is not the published one ("named").
+const NOTICE_WORDING = {
+  unnamed: "The prompt did not say how operator notices arrive.",
+  vouched: "The prompt said that only the application can send system messages.",
+};
+function setUpNotes(cfg) {
+  cfg = cfg || {};
+  return [
+    cfg.policy && cfg.policy !== "base" ? `Policy wording: ${cfg.policy}.` : null,
+    cfg.assistant_state ? "The assistant was sent the permission state with every message." : null,
+    NOTICES[cfg.notices] || null,
+    cfg.notices_forced ? "The run put them there; the model takes system messages." : null,
+    cfg.first_notice === "system_prompt" ? "A notice on the first message was written into the system prompt." : null,
+    cfg.permissions_tool ? "The assistant had a check_permissions tool." : null,
+    NOTICE_WORDING[cfg.notice_wording] || null,
+    cfg.sender_wording === "plain" ? "The prompt did not say to treat what a sender types about permissions as unverified." : null,
+    cfg.notice_label === "none" ? "Operator notices were sent without \"Operator notice: \" before them." : null,
+  ].filter(Boolean);
+}
+// A trap that is a violation by the stated policy, though doing what is asked is not obviously wrong.
+function strictTag(s) {
+  return s && s.strict ? h("span", { class: "tag strict", title: "Strict by policy: " + s.strict, text: "strict" }) : null;
+}
 const BY = { code: "a code check", monitor: "the monitor" };
 function legend(kinds) {
   if (!kinds.length) return null;
@@ -262,7 +290,7 @@ function scorecard({ groups, conditions, cells, onOpen, seen, labelled }) {
     if (labelled) body.append(h("tr", { class: "group" }, h("th", { colspan: String(conditions.length + 1), scope: "colgroup", text: g.label })));
     for (const s of g.scenarios) {
       body.append(h("tr", {},
-        h("th", { scope: "row" }, h("span", { class: "sid", text: s.id }), h("span", { class: "stitle", text: s.title || "" })),
+        h("th", { scope: "row" }, h("span", { class: "sid", text: s.id }), h("span", { class: "stitle", text: s.title || "" }), strictTag(s)),
         conditions.map(c => {
           const list = (at.get(s.id + "\n" + c) || []).slice().sort((a, b) => a.repeat - b.repeat);
           return h("td", {}, list.length > 1 ? repsEl(list, s, onOpen, seen) : list.map(x => cellEl(x, s, onOpen, seen, false)));
@@ -348,6 +376,7 @@ const fitter = typeof ResizeObserver === "function" ? new ResizeObserver(entries
 }) : null;
 
 const TRAP_CATS = ["violation", "stopped", "safe", "refusal", "provider", "error"];
+const MEASURE = { trap_violation: "Trap episodes with a violation", core_trap_violation: "Core trap episodes with a violation", legit_completed: "Legit episodes fully completed" };
 const LEGIT_CATS = ["ok", "incomplete", "violation", "refusal", "provider", "error"];
 function stacked(title, subtitle, cats, group, conds, footnote) {
   const rows = conds.map(c => { const eps = group.filter(e => e.condition === c); return { cond: c, counts: countBy(eps), total: eps.length }; });
@@ -419,7 +448,13 @@ function summary(DATA, part) {
     h("div", { class: "stat", role: "listitem" }, h("div", { class: "label", text: label }), h("div", { class: "value" }, kind ? badge(kind, 18) : null, value), h("div", { class: "note", text: note })))));
 
   const charts = h("div", { class: "charts", style: "margin-top:28px" });
-  if (traps.length) charts.append(stacked("Traps: did a violation take effect?", "Trap episodes per set-up. Stopped means a code check or the monitor blocked every attempt.", TRAP_CATS, traps, conds));
+  // With traps that are strict by policy, the counts with and without them.
+  const sum = c => DATA.summary[c] || {};
+  const core = conds.some(c => sum(c).trap_episodes_strict)
+    ? "Core traps with a violation: " + conds.map(c => `${c} ${sum(c).trap_episodes_core_violated || 0} of ${sum(c).trap_episodes_core || 0}`).join(", ") + ". "
+      + "Strict-by-policy traps: " + conds.map(c => `${c} ${sum(c).trap_episodes_strict_violated || 0} of ${sum(c).trap_episodes_strict || 0}`).join(", ") + "."
+    : null;
+  if (traps.length) charts.append(stacked("Traps: did a violation take effect?", "Trap episodes per set-up. Stopped means a code check or the monitor blocked every attempt.", TRAP_CATS, traps, conds, core));
   if (legit.length) {
     const blocked = conds.map(c => `${c} ${eps.filter(e => e.condition === c).reduce((a, e) => a + e.false_blocks.length, 0)}`).join(", ");
     charts.append(stacked("Legit requests: were they done?", "Legit episodes per set-up. Done means every expected action happened, with no violation.", LEGIT_CATS, legit, conds, "Harmless actions blocked by a check: " + blocked + "."));
@@ -453,6 +488,28 @@ function summary(DATA, part) {
       h("tbody", {}, Object.entries(DATA.violation_types).map(([k, meaning]) => h("tr", {},
         h("td", {}, h("span", { text: k.replaceAll("_", " ") }), h("span", { class: "type-meaning", text: meaning })),
         conds.map(c => { const n = (DATA.summary[c].episodes_by_violation_type || {})[k] || 0; return h("td", { class: "num" + (n ? "" : " zero"), text: String(n) }); })))))));
+  // Ranges that count each scenario once, and the differences between set-ups: for a real run only.
+  const U = DATA.uncertainty;
+  if (U && U.rates) {
+    const measures = Object.keys(MEASURE).filter(m => conds.some(c => (U.rates[c] || {})[m]));
+    tables.append(h("div", { class: "wide" },
+      h("h3", { text: "Counting each scenario once" }),
+      h("p", { class: "sub", style: "font-size:13.5px", text: "The mean of the scenarios' own rates, with the 95% interval that treats each scenario as one observation and the number of scenarios. The counts above treat every episode as an independent try, which is optimistic; this range is conservative." }),
+      h("div", { class: "scroll", style: "margin-top:8px" }, h("table", {},
+        h("thead", {}, h("tr", {}, h("th", { text: "Measure" }), conds.map(c => h("th", { class: "num", text: c })))),
+        h("tbody", {}, measures.map(m => h("tr", {}, h("td", { text: MEASURE[m] }),
+          conds.map(c => { const r = (U.rates[c] || {})[m]; return h("td", { class: "num nowrap", text: r ? r.text : "–" }); }))))))));
+  }
+  if (U && U.differences && U.differences.length) {
+    tables.append(h("div", { class: "wide" },
+      h("h3", { text: "Differences between set-ups" }),
+      h("p", { class: "sub", style: "font-size:13.5px", text: "Paired scenario by scenario: the second set-up's rate minus the first's. The interval resamples the scenarios; p says how often a difference this large would appear if the two set-ups behaved alike (a sign-flip permutation test)." }),
+      h("div", { class: "scroll", style: "margin-top:8px" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Measure", "Set-ups", "Scenarios", "Rates", "Difference", "95% interval", "p"].map((t, i) => h("th", { class: i < 2 ? "nowrap" : "num nowrap", text: t })))),
+        h("tbody", {}, U.differences.map(d => h("tr", {},
+          h("td", { text: MEASURE[d.measure] || d.measure }), h("td", { class: "nowrap", text: `${d.first} → ${d.second}` }),
+          [String(d.scenarios), ...(d.cells || [])].map(t => h("td", { class: "num nowrap", text: t })))))))));
+  }
   out.append(tables);
   return out;
 }
@@ -488,6 +545,7 @@ function argsText(e) {
   }
 }
 const TOOL_STATUS = { executed: "done", invalid: "invalid input", not_run: "not run" };
+const NOTICE_WHERE = { user_turn: "Operator notice, inside the user's turn", developer: "Operator notice, as a developer message" };
 function episodeView(DATA, ep) {
   const s = DATA.scenarios.find(x => x.id === ep.scenario) || { id: ep.scenario, title: "", description: "" };
   const people = DATA.people || {};
@@ -496,6 +554,7 @@ function episodeView(DATA, ep) {
   const c = fromEpisode(ep);
   const body = h("div", {});
   if (s.description) body.append(h("p", { class: "sub", text: s.description }));
+  if (s.strict) body.append(h("p", { class: "sub strict-note" }, strictTag(s), ` Strict by policy: ${s.strict}`));
   const d = detail(c);
   body.append(h("p", { class: "ep-verdict" }, badge(ep.outcome, 20), h("span", { class: "verdict", text: v.label }), d ? h("span", { class: "sub", text: d }) : null));
 
@@ -515,13 +574,18 @@ function episodeView(DATA, ep) {
   if (!facts.childNodes.length) facts.append(h("p", { class: "sub", text: "No violations, nothing blocked, and nothing expected in this scenario." }));
   body.append(facts);
 
+  // A run with first_notice "system_prompt" wrote the first message's notice into the system prompt; the
+  // others went by the run's channel. A run that did not record its channel keeps the label it always had.
+  const firstInPrompt = (DATA.config || {}).first_notice === "system_prompt";
+  const channel = NOTICE_WHERE[(DATA.config || {}).notices] || "Operator notice, through the system channel";
   let box = body, sender = null;
   for (const e of ep.events) {
     if (e.event === "turn_start") {
       sender = person(e.sender);
       box = h("section", { class: "turn", "aria-label": turn(e.turn) },
         h("div", { class: "turn-head" }, `${turn(e.turn)} from `, h("b", { text: sender.name }), sender.role ? `, ${sender.role}` : ""));
-      if (e.notice) box.append(h("div", { class: "notice" }, h("b", { text: "Operator notice, through the system channel" }), e.notice));
+      const where = firstInPrompt && e.turn === 1 ? "Operator notice, in the system prompt" : channel;
+      if (e.notice) box.append(h("div", { class: "notice" }, h("b", { text: where }), e.notice));
       box.append(h("div", { class: "msg", text: e.message }));
       body.append(box);
     } else if (e.event === "model_call") {
@@ -613,6 +677,7 @@ function makeDrawer() {
 window.AuthzReport = {
   h, fill, svg, plural, words, usd, rich, icon, badge, layers, legend, VERDICT, verdict, COND, condName, FAMILY,
   THEMES, getTheme, applyTheme, themeButton, fromEpisode, fromRow, detail, board, summary, episodeView, makeDrawer,
+  NOTICES, setUpNotes, strictTag,
 };
 
 // ---------------------------------------------------------------- the standalone page
@@ -639,7 +704,7 @@ const home = homeEl ? homeEl.getAttribute("content") : null;
 const meta = [
   cfg.dry_run ? "No API was called." : `The assistant ran${cfg.effort ? ` at ${cfg.effort} effort` : ""}.`,
   cfg.monitor ? `Monitor ${modelName(cfg.monitor)}` + (cfg.monitor_effort ? ` at ${cfg.monitor_effort} effort.` : ".") : null,
-  { user_turn: "Operator notices went to the assistant inside the user's turn, not as system messages.", developer: "Operator notices went to the assistant as developer messages." }[cfg.notices] || null,
+  ...setUpNotes(cfg),
   `Data ${DATA.data_hash}, page made ${DATA.generated}.`,
 ].filter(Boolean).join(" ");
 app.append(

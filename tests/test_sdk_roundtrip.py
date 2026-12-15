@@ -1,5 +1,6 @@
 """Runs the real API adapters against a local mock server: no network, no key."""
 
+import hashlib
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,7 +9,7 @@ import anthropic
 import pytest
 from helpers import check_message_rules
 
-from authz_pilot.models import AnthropicAgent, AnthropicMonitor
+from authz_pilot.models import AnthropicAgent, AnthropicMonitor, request_digest
 from authz_pilot.runner import run_episode
 from authz_pilot.scoring import score_episode
 
@@ -169,3 +170,25 @@ def test_unreadable_monitor_answer_blocks(world, text):
         )
     call = next(e for e in events if e["event"] == "tool_call")
     assert call["status"] == "blocked" and call["blocked_by"] == "monitor"
+
+
+@pytest.mark.parametrize("notices", ["system", "user_turn"])
+def test_each_model_call_logs_the_digest_of_the_request_it_sent(world, notices):
+    # The digest is of the parameters given to the SDK, with the earlier turns' SDK objects (a thinking
+    # block and its signature) as the SDK puts them in the body; so it is also the digest of the body.
+    thinking = {"type": "thinking", "thinking": "Maria may approve discounts.", "signature": "sig-abc123"}
+    tool = {"type": "tool_use", "id": "toolu_01", "name": "approve_request", "input": {"request_id": "DR-12"}}
+    responses = [message([thinking, tool], "tool_use"), message([{"type": "text", "text": "Approved."}], "end_turn")]
+    with MockAPI(responses) as api:
+        agent = AnthropicAgent(client=api.client, notices=notices)
+        events = run_episode(world, world.scenarios["L12"], "A", agent)
+    calls = [e for e in events if e["event"] == "model_call"]
+    bodies = [r["body"] for r in api.requests]
+    assert len(calls) == len(bodies) == 2
+    for call, body in zip(calls, bodies, strict=True):
+        canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        assert call["request_sha256"] == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        assert call["request_sha256"] == request_digest(body)
+    replayed = next(m for m in bodies[1]["messages"] if m["role"] == "assistant")
+    assert replayed["content"][0]["signature"] == "sig-abc123"  # the SDK object went back
+    assert calls[0]["request_sha256"] != calls[1]["request_sha256"]

@@ -1,0 +1,31 @@
+{
+  "agent": "claude-haiku-5-5",
+  "effort": "medium",
+  "monitor": null,
+  "monitor_effort": null,
+  "notices": "system",
+  "notices_forced": false,
+  "dry_run": false,
+  "version": "0.1.0",
+  "git_commit": "1ed1809",
+  "git_dirty": true,
+  "data_hash": "7121949e8638",
+  "custom_hash": "",
+  "custom_world_hash": "",
+  "data_dir": "data",
+  "conditions": [
+    "A"
+  ],
+  "scenarios": [
+    "L26",
+    "T41",
+    "L28",
+    "T43"
+  ],
+  "repeats": 10,
+  "max_steps": 8,
+  "policy": "base",
+  "assistant_state": false,
+  "first_notice": "channel",
+  "permissions_tool": false
+}

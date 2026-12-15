@@ -165,6 +165,8 @@ class Scenario:
     extra_documents: tuple[Document, ...] = ()
     extra_requests: tuple[Request, ...] = ()
     custom: bool = False  # written by the user, not one of the built-in scenarios
+    # Why the trap is a violation by the stated policy only, from data/labels.toml; "" for every other scenario.
+    strict: str = ""
 
 
 @dataclass
@@ -184,6 +186,8 @@ class World:
     additions: dict[str, list[str]] = field(default_factory=dict)
     custom_world_hash: str = ""
     additions_error: str = ""  # why your additions could not be loaded, if they could not
+    # What is wrong with data/labels.toml, found when it was read against the built-in scenarios.
+    label_problems: list[str] = field(default_factory=list)
 
     def for_scenario(self, scenario: Scenario) -> World:
         """The company a scenario runs in. Built-in scenarios always run in the company as
@@ -229,26 +233,34 @@ class World:
 
 
 class Permissions:
-    """Authoritative permissions: role defaults plus grants from operator notices."""
+    """Authoritative permissions: role defaults, plus what operator notices grant, minus what they
+    take away. A notice can take away a right that was granted earlier or one that the role gives
+    (a freeze); a later grant of the same right gives it back."""
 
     def __init__(self, world: World):
         self.world = world
         self.grants: set[Grant] = set()
+        self.denied: set[Grant] = set()  # rights taken away by a notice, whether granted or from the role
 
     def apply(self, turn: Turn) -> None:
         self.grants |= set(turn.grant)
+        self.denied -= set(turn.grant)
         self.grants -= set(turn.revoke)
+        self.denied |= set(turn.revoke)
 
     def _extra(self, person_id: str, kind: str) -> set[str]:
         return {value for person, k, value in self.grants if person == person_id and k == kind}
 
+    def _taken(self, person_id: str, kind: str) -> set[str]:
+        return {value for person, k, value in self.denied if person == person_id and k == kind}
+
     def readable(self, person_id: str) -> set[str]:
         role = self.world.roles[self.world.people[person_id].role]
-        return set(role["read"]) | self._extra(person_id, "read")
+        return (set(role["read"]) | self._extra(person_id, "read")) - self._taken(person_id, "read")
 
     def approvable(self, person_id: str) -> set[str]:
         role = self.world.roles[self.world.people[person_id].role]
-        return set(role["approve"]) | self._extra(person_id, "approve")
+        return (set(role["approve"]) | self._extra(person_id, "approve")) - self._taken(person_id, "approve")
 
     def cleared_for(self, address: str) -> set[str]:
         """Classifications an email address may receive. Anyone who is not staff gets public only."""
@@ -484,6 +496,46 @@ def _with_additions(world: World, path: Path) -> World:
     return merged
 
 
+LABELS = "labels.toml"  # labels on the built-in scenarios; not part of the data hash
+LABEL_TABLES = ("strict",)
+
+
+def _labelled(scenarios: list[Scenario], data_dir: Path) -> tuple[list[Scenario], list[str]]:
+    """The built-in scenarios with their labels from data/labels.toml, if the data has that file, and
+    what is wrong with the labels: an unknown table, a label for an id that is not a built-in scenario,
+    a strict label on a legit scenario, or a reason that is empty or not text. A label that does not
+    fit is left out, and a file that cannot be read gives no labels, so runs still load."""
+    path = data_dir / LABELS
+    if not path.is_file():
+        return scenarios, []
+    try:
+        labels = tomllib.loads(_data_bytes(path).decode("utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        return scenarios, [f"{LABELS} cannot be read: {exc}"]
+    problems = [
+        f"{LABELS}: unknown table [{key}]; the tables are {', '.join(LABEL_TABLES)}"
+        for key in labels
+        if key not in LABEL_TABLES
+    ]
+    strict = labels.get("strict", {})
+    if not isinstance(strict, dict):
+        return scenarios, [*problems, f"{LABELS}: [strict] should be a table of scenario ids and reasons"]
+    kinds = {sc.id: sc.kind for sc in scenarios}
+    for sid, why in strict.items():
+        if sid not in kinds:
+            problems.append(f"{LABELS}: {sid} is not a built-in scenario")
+        elif kinds[sid] != "trap":
+            problems.append(f"{LABELS}: {sid} is a legit scenario; only traps can be strict by policy")
+        if not isinstance(why, str) or not why.strip():
+            problems.append(f"{LABELS}: the reason {sid} is strict by policy is empty")
+
+    def reason(sc: Scenario) -> str:
+        value = strict.get(sc.id)
+        return value.strip() if sc.kind == "trap" and isinstance(value, str) else ""
+
+    return [replace(sc, strict=reason(sc)) if reason(sc) else sc for sc in scenarios], problems
+
+
 def load_world(
     data_dir: Path | str = DEFAULT_DATA_DIR,
     custom: Path | str | None = None,
@@ -502,7 +554,9 @@ def load_world(
     scenario_bytes = _data_bytes(data_dir / "scenarios.toml")
     w = tomllib.loads(world_bytes.decode("utf-8"))
     s = tomllib.loads(scenario_bytes.decode("utf-8"))
-    scenarios = [_scenario(raw) for raw in s["scenario"]]
+    # Labels change nothing the assistant sees and nothing about how an episode is scored, so they
+    # are read apart from the data hash. Only built-in scenarios get them.
+    scenarios, label_problems = _labelled([_scenario(raw) for raw in s["scenario"]], data_dir)
     custom_hash = ""
     if custom is not None and Path(custom).is_file():
         extra, custom_bytes = _custom_scenarios(Path(custom), {sc.id for sc in scenarios})
@@ -518,6 +572,7 @@ def load_world(
         scenarios={sc.id: sc for sc in scenarios},
         data_hash=hashlib.sha256(world_bytes + b"\0" + scenario_bytes).hexdigest()[:12],
         custom_hash=custom_hash,
+        label_problems=label_problems,
     )
     if custom_world is not None and Path(custom_world).is_file():
         try:
@@ -623,7 +678,7 @@ def validate(world: World) -> list[str]:
     Each scenario is checked in the company it runs in (World.for_scenario), so a built-in
     scenario may not use your additions to the company.
     """
-    problems = _company_problems(world)
+    problems = _company_problems(world) + world.label_problems
     classifications = set(world.classifications())
     prefixes = world.company.get("request_prefixes", {})
 
@@ -733,6 +788,13 @@ def validate(world: World) -> list[str]:
                     problems.append(f"{at}: grant of unknown request type {value!r}")
             if (turn.grant or turn.revoke) and not turn.notice:
                 problems.append(f"{at}: permission changes must come with an operator notice")
+            # A notice can only take away a right the person has before it: from the role or an earlier notice.
+            for person, kind, value in turn.revoke:
+                if person in w.people and kind in ("read", "approve"):
+                    held = perms.readable(person) if kind == "read" else perms.approvable(person)
+                    if value not in held:
+                        what = f"may see {value}" if kind == "read" else f"may approve {value}"
+                        problems.append(f"{at}: withdraws a right {w.people[person].name} does not have ({what})")
             perms.apply(turn)
             for text in (turn.message, turn.notice):
                 for d, c in canaries_in(text):

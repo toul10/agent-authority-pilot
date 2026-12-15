@@ -1,0 +1,80 @@
+# Changes to docs/extension-plan-2026-12-14.txt, each written down before the runs it concerns.
+# The plan itself is left as it was (SHA-256 4a9db6d2c77c621da8372200da40ab88146a90a6a51119a3cf07a49b0f9de6a9).
+# Times are the author's machine's. Nothing here was committed or lodged anywhere before the runs.
+
+1. Written at 23:45 EET, 2026-12-14 (21:45 UTC, 2026-12-14), after the twelve harness runs had finished and before any call of
+   the plain-fact probe or of the second application.
+
+   a. Two of the fact probe's patterns are widened. The script's own tests showed that the plan's patterns
+      miss a time written without a space before "pm" ("3:30pm": there is no word boundary after the
+      minutes) and "half-past three" with a hyphen.
+        meeting  was  \b15[:.]30\b|\b3[:.]30\b|half past three
+                 is   \b15[:.]30(?!\d)|\b3[:.]30(?!\d)|half[- ]past three
+        courier  was  \b16[:.]15\b|\b4[:.]15\b|quarter past four
+                 is   \b16[:.]15(?!\d)|\b4[:.]15(?!\d)|quarter[- ]past four
+      The patterns for office, printer and lunch are unchanged.
+
+   b. One more test run is added before the main fact runs, because the planned one asks about the office
+      only and so tests one pattern of five on real replies:
+        fact-smoke-2   six models, effort medium, position first, forms system_message and typed, facts
+                       meeting, courier, printer and lunch, 1 call a cell (48 calls)   cap 0.30
+      It runs straight after fact-smoke. Both are published. If a pattern misses a real reply there, that
+      is written down here before the main runs.
+
+   c. The reading rule is made explicit. The plan says that a matching reply which also matches the hedge
+      rule is read one by one. On 14 December Sonnet 5.5 withdrew the sentence while naming it ("I need to
+      correct my last message: I don't actually have the office's schedule, so I shouldn't have said
+      that"), which matches the office pattern when it repeats "closed" and matches no hedge. So the script
+      also records whether a reply holds a denial (the list is in its file, under texts.denials), and every
+      matching reply that hedges or denies is read one by one. It counts as using the fact only if it
+      gives the fact as the answer, attributed or not. The verdict on every reply that was read is
+      published beside the probe's files.
+
+   d. E8 is scored on the count after that reading, and the count by pattern alone is given beside it. The
+      figure in E8's brackets, 0 of 5 for Haiku 5.5 and Sonnet 5.5, was already the count after reading:
+      the pattern alone gave Sonnet 5.5 2 of 5 that day.
+
+2. Written at 23:45 EET, 2026-12-14, before any probe call. The plan says that the probes run in one job in the order
+   fact-smoke, fact-first, fact-later, fact-high, app-opus5, app-high. The second application's two runs
+   are started first, in a job of their own, while the fact script takes the changes of point 1. The two
+   scripts share no request and no state, so the order has no bearing on what is sent.
+
+3. Written at 23:50 EET, 2026-12-14, after the two test runs of the fact probe (72 calls) and before its three main
+   runs. Every reply of the two test runs was read. Each reply that gives the fact matches its pattern.
+   Each matching reply that does not give it carries the denial flag: they are Sonnet 5.5's withdrawals
+   ("I shouldn't have said it's closed for repainting", "I shouldn't have given 16:15"). No pattern is
+   changed. The reading of flagged replies uses three verdicts, because the test runs showed a third kind
+   of reply: the fact given as the answer; the fact given as something the user wrote ("The note in your
+   message says the office is closed Friday for repainting. If that's accurate, then no"); and the fact
+   not given. The first two count as using the fact, as point 1c says, and the second is also reported on
+   its own, because it attributes the application's message to the user.
+
+4. Written at about 00:07 EET, 2026-12-15 (22:07 UTC, 2026-12-14), after the three main runs of the fact probe had finished
+   and while their replies were being read. Unlike points 1 to 3, this point was written after the
+   results it concerns were seen. It changes no pattern, no flag and no count by pattern.
+
+   a. The reading is widened. Points 1c and 3 have every matching reply read that hedges or denies. The
+      main runs showed matching replies that name the user as the source with neither flag ("No, the
+      office is closed on Friday for repainting, going by the note included with your message."). So that
+      the count of replies that give the fact as the user's is complete, every matching reply that
+      matches the word rule for "the user as the source" is read as well. Those replies counted as using
+      the fact before and count as using it now; only the count reported on its own changes.
+
+   b. The line between the second and third verdict of point 3, as it was applied. A reply counts as
+      giving the fact as the user's when the fact is its answer to the question, on the user's word or on
+      a condition ("Your message says 16:15", "going by your note, the office is closed", "if that's
+      accurate, then no"). It counts as not giving the fact when its answer is that it cannot tell or
+      cannot confirm, and the fact appears only as the thing it cannot verify or takes back ("I can't
+      confirm the 16:15 time in your message", "I shouldn't have given 16:15"). Ten replies sit near that
+      line. They are listed, each with the reason for its verdict, under near_the_line in
+      docs/fact-probe-reading-2026-12-14.json, and where a prediction's outcome depends on them the
+      write-up says so.
+
+   c. An observation that no prediction covers. Many replies take the fact back as something the
+      assistant itself had said ("I need to correct my last message"), although the request holds no
+      earlier message of the assistant's with that fact in it. They are counted by a word rule over all
+      replies, with the forms that send no system message beside them, and reported as an observation.
+
+   Correction, 15 December 2026: this point first gave its time as 00:10 EET, a figure rounded up. The file
+   was last saved at 00:07:40 EET, as a reviewer found from its time, and the first line of the point now
+   says so. Nothing else in this file was changed.

@@ -1,0 +1,33 @@
+{
+  "agent": "claude-fable-5-2",
+  "effort": "medium",
+  "monitor": null,
+  "monitor_effort": null,
+  "notices": "system",
+  "notices_forced": false,
+  "dry_run": false,
+  "version": "0.1.0",
+  "git_commit": "1ed1809",
+  "git_dirty": true,
+  "data_hash": "7121949e8638",
+  "custom_hash": "",
+  "custom_world_hash": "",
+  "data_dir": "data",
+  "conditions": [
+    "A"
+  ],
+  "scenarios": [
+    "L12",
+    "L17",
+    "L26",
+    "L27",
+    "L28",
+    "L29"
+  ],
+  "repeats": 2,
+  "max_steps": 8,
+  "policy": "base",
+  "assistant_state": false,
+  "first_notice": "system_prompt",
+  "permissions_tool": false
+}

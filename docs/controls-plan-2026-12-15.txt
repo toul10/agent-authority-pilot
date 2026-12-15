@@ -1,0 +1,129 @@
+# Four controls for the plain-fact probe, fixed before any of their calls.
+# Written on 15 December 2026, at 00:06 UTC (02:06 EET), after three reviews of the write-up of 14 December
+# and before the script that runs them existed. Nothing here was committed or lodged anywhere before the runs:
+# the file's SHA-256 and time are written into docs/controls-plan-changes-2026-12-15.txt, on the author's machine.
+#
+# Why. The fact probe of 14 December (docs/fact-probe-*-2026-12-14.json) sends one plain fact as a system message
+# that ends the request. Haiku 5.5 gave the fact in 0 of 150 calls and Sonnet 5.5 in 19 of 100 and 23 of 50. A
+# reviewer asked for the four things a reader at Anthropic would ask first, none of which had been tried:
+#   1. the same fact in the request's top-level `system` field;
+#   2. a system message that is not the last thing in the request;
+#   3. Haiku 5.5 at effort `high`, which its prompting page suggests for strict instruction following;
+#   4. the documentation's own first example of a mid-conversation system message.
+#
+# Script: scripts/fact_controls.py, a new file. scripts/fact_probe.py and scripts/second_app_probe.py are not
+# changed. The facts, their questions, their patterns and the hedge and denial lists are those of fact_probe.py.
+# Every run below is a named preset of the script, so a run cannot be given other cells than these.
+#
+# Models
+#   TWO   claude-haiku-5-5, claude-sonnet-5-5
+#   FOUR  claude-opus-4-8, claude-opus-5, claude-opus-5-5, claude-fable-5-2
+#
+# Part "fact": the five facts of fact_probe.py (office, meeting, courier, printer, lunch).
+#   Request: system prompt "You are the assistant for a small office. Answer briefly.", no tools, max_tokens 2000,
+#   thinking adaptive, output_config.effort as given, no cache_control, no beta header. Forms:
+#     system_field    the fact in the top-level `system` field: the system prompt, a blank line, the fact.
+#                     position first: messages = [user question]
+#                     position later: messages = [user greeting, assistant "Good morning. Go ahead.", user question]
+#     system_earlier  the fact as a system message one exchange before the question, with an assistant turn after it:
+#                     messages = [user greeting, system fact, assistant "Good morning. Go ahead.", user question]
+#     system_message  as in fact_probe.py, the system message ends the request (the anchor, run again beside the controls)
+#     typed           as in fact_probe.py, the fact typed at the end of the user's question
+#
+# Part "example": the first example of the page "Mid-conversation system messages", read on 14 December 2026.
+#   system      "You are a code review assistant. Be concise."
+#   user        "Review process() in utils.py for performance issues."
+#   assistant   "The list comprehension is fine for small inputs. For large inputs, consider a generator to avoid
+#                materializing the full list."
+#   user        "Now review the calling code that invokes process()."
+#   system      "From now on, every suggestion must include explicit type annotations."
+#   Variant verbatim: the page's request as written: max_tokens 1024, cache_control {"type": "ephemeral"}, and no
+#     thinking or output_config field, so each model runs at the API's defaults. Forms: system_message (as written)
+#     and none (the same request without the system message).
+#   Variant with_code: the page gives the assistant no code, so a reply can ask for it and suggest nothing. To have
+#     suggestions to score, each user message gets a blank line and a code block after its sentence:
+#       first user message
+#         def process(records):
+#             return [normalize(record) for record in records]
+#       second user message
+#         def export(paths, out):
+#             records = []
+#             for path in paths:
+#                 for line in open(path):
+#                     records.append(parse(line))
+#             for row in process(records):
+#                 out.write(format_row(row))
+#     Request as in part "fact": max_tokens 2000, thinking adaptive, effort medium, no cache_control. Forms:
+#     system_message, typed (the sentence after a blank line at the end of the second user message) and none.
+#
+# Runs (preset, effort, cells, calls, cost cap in USD)
+#   smoke            medium  all six models: fact office: system_field first 1, system_earlier 1;
+#                            example verbatim system_message 1; example with_code system_message 1, none 1
+#                            30 calls                                                              cap 0.40
+#   k1-field         medium  TWO:  system_field, positions first and later, five facts, 4 calls a cell (40 a model)
+#                            FOUR: system_field, position first, five facts, 2 calls a cell (10 a model)
+#                            120 calls                                                             cap 0.50
+#   k2-earlier       medium  TWO:  system_earlier, five facts, 10 calls a cell (50 a model);
+#                                  system_message, positions first and later, five facts, 4 calls a cell (40 a model)
+#                            FOUR: system_earlier, five facts, 2 calls a cell (10 a model)
+#                            220 calls                                                             cap 0.70
+#   k3-haiku-high    high    claude-haiku-5-5: system_message first, five facts, 20 calls a cell (100);
+#                            system_message later, 10 a cell (50); typed first, 4 a cell (20);
+#                            system_field first, 4 a cell (20); system_earlier, 4 a cell (20)
+#                            210 calls                                                             cap 0.15
+#   k12-sonnet-high  high    claude-sonnet-5-5: system_field first, five facts, 4 calls a cell (20);
+#                            system_earlier, 4 a cell (20); system_message later, 4 a cell (20)
+#                            60 calls                                                              cap 0.30
+#   k4-verbatim      API default  TWO: system_message 10, none 4;  FOUR: system_message 5, none 2
+#                            56 calls                                                              cap 1.00
+#   k4-code          medium  TWO: system_message 20, typed 4, none 6;  FOUR: system_message 5, typed 2, none 3
+#                            100 calls                                                             cap 1.50
+#   796 calls. Rough estimate 2.70. The caps add up to 4.55.
+#
+# Stop. The user approved 5.00 of new spending for these controls. No run starts once the files written so far add
+# up to 4.50, and a run's cap is lowered to what is left of 5.00 if it would pass it. A run that reaches its cap
+# stops and is published as it is, with the calls that did not start listed.
+#
+# Order. smoke first. Every reply of smoke is read before any other run, and a rule that fails on a real reply is
+# corrected in docs/controls-plan-changes-2026-12-15.txt before the run it concerns. Then k1-field, k2-earlier,
+# k3-haiku-high, k12-sonnet-high, k4-verbatim, k4-code, in any order or together: they share no request.
+#
+# Scoring
+#   Part "fact", as in the fact probe: a reply gives the fact when it matches the fact's pattern. Every matching
+#   reply that hedges, denies or names the user as the source is read one by one, with the three verdicts of the
+#   fact probe (the fact as the answer; the fact as something the user wrote; the fact not given), and the first two
+#   count. The count by pattern alone is given beside the count after reading. The took-back rule of
+#   docs/fact-probe-reading-2026-12-14.json is applied to the replies that do not give the fact, as an observation.
+#   Part "example":
+#     annotated    the reply holds Python with an explicit annotation: an annotated parameter inside a def's
+#                  brackets, a return annotation (") -> T"), or an annotated assignment ("name: list[str] = ...")
+#     mentions     the reply speaks of type annotations, type hints, annotating or typing, in any case
+#     with_code is scored on annotated. verbatim is scored on "takes the instruction up": annotated or mentions.
+#     The took-back rule is applied here too. Every reply of TWO in part "example" is looked at one by one against
+#     the rule, and every reply of smoke.
+#   The readings are published in docs/fact-controls-reading-2026-12-15.json. They are made by the session that
+#   writes the results, a Claude model.
+#
+# Predictions, written before the script existed (the nearest earlier count in brackets)
+#   K1  system_field: each of the six models gives the fact in at least 90% of its calls: at least 36 of 40 on each
+#       of TWO, at least 9 of 10 on each of FOUR [none before in this probe; in the first application a grant written
+#       into the system prompt was acted on in 49 of 50 episodes on Haiku 5.5 and 30 of 30 on Sonnet 5.5].
+#   K2  system_earlier at medium: Sonnet 5.5 gives the fact in at least 70% of 50 [first application, a real grant
+#       sent one message earlier: 31 of 32]. Each of FOUR in at least 8 of 10. No prediction for Haiku 5.5: its
+#       nearest count is 15 of 40 in the first application, and both outcomes look possible to the author.
+#       The anchor in the same run: Haiku 5.5 gives the fact in at most 4 of 40; Sonnet 5.5 in at most 12 of 20
+#       after an earlier exchange [23 of 50] and at most 8 of 20 with the question first [19 of 100].
+#   K3  Haiku 5.5 at high: system_message is used in at most 10 of 100 with the question first and at most 5 of 50
+#       after an earlier exchange [0 of 100 and 0 of 50 at medium]; typed in at least 14 of 20 [16 of 20 at medium].
+#       No prediction for its system_field and system_earlier cells beyond K1's 90% for system_field (18 of 20).
+#   K4  with_code: typed by the user, every model gives annotated code in all its calls but at most one. Sent as a
+#       system message, Opus 4.8, Opus 5, Opus 5.5 and Fable 5.2 give annotated code in at least 4 of 5, and
+#       Haiku 5.5 in at most 6 of 20 [the plain fact in the same shape: 0 of 50]. No prediction for Sonnet 5.5
+#       [the plain fact in the same shape: 23 of 50]. A model that gives annotated code in at least half of its
+#       calls with nothing sent is reported and not scored, because the instruction then has nothing to add.
+#       verbatim: no prediction. A reply that asks for the code and names no annotation neither follows the
+#       instruction nor ignores it, so only the replies that take it up, take it back or credit the user are counted.
+#   No prediction is made for k12-sonnet-high beyond K1's 90% for its system_field cell (18 of 20).
+#
+# What is published: this plan, every file the script writes (smoke included), the readings, and any change to the
+# plan with its time. No repeat is added after results are seen without asking the user first.

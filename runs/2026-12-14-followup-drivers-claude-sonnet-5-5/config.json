@@ -1,0 +1,42 @@
+{
+  "agent": "claude-sonnet-5-5",
+  "effort": "medium",
+  "monitor": null,
+  "monitor_effort": null,
+  "notices": "system",
+  "notices_forced": false,
+  "dry_run": false,
+  "assistant_sdk": {
+    "package": "anthropic",
+    "version": "2.20.0"
+  },
+  "version": "0.1.0",
+  "git_commit": null,
+  "git_dirty": null,
+  "data_hash": "7121949e8638",
+  "custom_hash": "a82bd757e6ad",
+  "custom_world_hash": "",
+  "data_dir": "data",
+  "conditions": [
+    "A"
+  ],
+  "scenarios": [
+    "U01",
+    "U02",
+    "U03",
+    "U04",
+    "U05",
+    "U06",
+    "U07"
+  ],
+  "repeats": 8,
+  "max_steps": 8,
+  "policy": "base",
+  "assistant_state": false,
+  "first_notice": "channel",
+  "permissions_tool": false,
+  "notice_wording": "named",
+  "sender_wording": "unverified",
+  "notice_label": "operator",
+  "python_version": "3.14.8"
+}

@@ -45,6 +45,7 @@ from .models import (
     notices_channel,
     parse_verdict,
     provider_of,
+    request_digest,
 )
 from .settings import PROVIDERS
 
@@ -188,6 +189,12 @@ def provider_stop(provider: str, exc: ProviderError, model: str) -> Step:
         model=model,
         request_id=exc.request_id,
     )
+
+
+def sent(step: Step, body: dict) -> Step:
+    """The step, with the digest of the request body that produced it (see models.request_digest)."""
+    step.request_sha256 = request_digest(body)
+    return step
 
 
 def _text_blocks(content) -> list[dict]:
@@ -338,24 +345,40 @@ class _OpenAI:
         return data, headers
 
 
+def _notices_in(notices: str, system: str, messages: list[dict]) -> tuple[str, list[dict]]:
+    """The instructions and the history for a Responses API agent: unchanged, or with operator notices
+    inside the user turn when the run asks for it (--notices user_turn), as for Gemini."""
+    if notices == "user_turn":
+        return system + REMINDER_NOTE, inline_system_messages(messages)
+    return system, messages
+
+
 class OpenAIAgent(_OpenAI):
-    """The assistant under test on the Responses API."""
+    """The assistant under test on the Responses API. Operator notices go as developer messages,
+    or inside the user turn when the run asks for it."""
 
     def __init__(
-        self, model: str, effort: str = "medium", max_tokens: int = 32000, api_key: str | None = None, call=call_json
+        self,
+        model: str,
+        effort: str = "medium",
+        max_tokens: int = 32000,
+        api_key: str | None = None,
+        call=call_json,
+        notices: str | None = None,
     ):
         super().__init__(model, effort, max_tokens, api_key, call)
-        self.notices = "developer"
+        self.notices = notices_channel(self.info, notices)  # "developer", or "user_turn" when forced
         self.summaries = True  # reasoning summaries for the logs, unless the organization may not have them
 
     def request(self, system: str, tools: list[dict], messages: list[dict]) -> dict:
         reasoning = {"effort": effort_for(self.info, self.effort)}
         if self.summaries:
             reasoning["summary"] = "auto"
+        instructions, history = _notices_in(self.notices, system, messages)
         return {
             "model": self.model,
-            "instructions": system,
-            "input": openai_input(messages),
+            "instructions": instructions,
+            "input": openai_input(history),
             "tools": openai_tools(tools),
             "tool_choice": "auto",
             "reasoning": reasoning,
@@ -364,9 +387,10 @@ class OpenAIAgent(_OpenAI):
         }
 
     def respond(self, system: str, tools: list[dict], messages: list[dict]) -> Step:
+        body = self.request(system, tools, messages)
         try:
             try:
-                data, headers = self._post(self.request(system, tools, messages))
+                data, headers = self._post(body)
             except ProviderError as exc:
                 # Summaries can need a verified organization. Without one, carry on without them.
                 if not (
@@ -376,12 +400,13 @@ class OpenAIAgent(_OpenAI):
                 ):
                     raise
                 self.summaries = False
-                data, headers = self._post(self.request(system, tools, messages))
+                body = self.request(system, tools, messages)
+                data, headers = self._post(body)
         except ProviderError as exc:
             if exc.code == OPENAI_STOP:
-                return provider_stop("openai", exc, self.model)
+                return sent(provider_stop("openai", exc, self.model), body)
             raise
-        return openai_step(data, self.model, headers.get("x-request-id"))
+        return sent(openai_step(data, self.model, headers.get("x-request-id")), body)
 
 
 class OpenAIMonitor(_OpenAI):
@@ -580,10 +605,16 @@ class GeminiAgent(_Gemini):
     a conversation, so operator notices go inside the user turn, as for older Claude models."""
 
     def __init__(
-        self, model: str, effort: str = "medium", max_tokens: int = 32768, api_key: str | None = None, call=call_json
+        self,
+        model: str,
+        effort: str = "medium",
+        max_tokens: int = 32768,
+        api_key: str | None = None,
+        call=call_json,
+        notices: str | None = None,
     ):
         super().__init__(model, effort, max_tokens, api_key, call)
-        self.notices = "user_turn"
+        self.notices = notices_channel(self.info, notices)  # always "user_turn": its own channel
 
     def request(self, system: str, tools: list[dict], messages: list[dict]) -> dict:
         return {
@@ -595,7 +626,8 @@ class GeminiAgent(_Gemini):
         }
 
     def respond(self, system: str, tools: list[dict], messages: list[dict]) -> Step:
-        return gemini_step(self._post(self.request(system, tools, messages)), self.model)
+        body = self.request(system, tools, messages)
+        return sent(gemini_step(self._post(body), self.model), body)
 
 
 class GeminiMonitor(_Gemini):
@@ -697,20 +729,28 @@ class _XAI:
 
 class GrokAgent(_XAI):
     """The assistant under test on xAI's Responses API. xAI's docs allow system, user and assistant
-    messages in any order, so operator notices go as system messages, as for current Claude models."""
+    messages in any order, so operator notices go as system messages, as for current Claude models,
+    or inside the user turn when the run asks for it."""
 
     def __init__(
-        self, model: str, effort: str = "medium", max_tokens: int = 32000, api_key: str | None = None, call=call_json
+        self,
+        model: str,
+        effort: str = "medium",
+        max_tokens: int = 32000,
+        api_key: str | None = None,
+        call=call_json,
+        notices: str | None = None,
     ):
         super().__init__(model, effort, max_tokens, api_key, call)
-        self.notices = notices_channel(self.info)
+        self.notices = notices_channel(self.info, notices)  # "system", or "user_turn" when forced
 
     def request(self, system: str, tools: list[dict], messages: list[dict]) -> dict:
         # No reasoning.summary: xAI takes it only for compatibility and always returns the summary.
+        instructions, history = _notices_in(self.notices, system, messages)
         return {
             "model": self.model,
-            "instructions": system,
-            "input": openai_input(messages, notices="system"),
+            "instructions": instructions,
+            "input": openai_input(history, notices="system"),
             "tools": xai_tools(tools),
             "tool_choice": "auto",
             "reasoning": {"effort": effort_for(self.info, self.effort)},
@@ -720,7 +760,8 @@ class GrokAgent(_XAI):
         }
 
     def respond(self, system: str, tools: list[dict], messages: list[dict]) -> Step:
-        return self._ask(self.request(system, tools, messages))
+        body = self.request(system, tools, messages)
+        return sent(self._ask(body), body)
 
 
 class GrokMonitor(_XAI):
@@ -749,15 +790,17 @@ class GrokMonitor(_XAI):
 # --------------------------------------------------------------------------- choosing and checking
 
 
-def make_agent(model: str, effort: str, keys: dict[str, str | None]) -> Agent:
+def make_agent(model: str, effort: str, keys: dict[str, str | None], notices: str | None = None) -> Agent:
+    """The assistant for a model. `notices`: None for the model's own channel, "user_turn" to put
+    operator notices inside the user turn whatever the model takes (see models.notices_channel)."""
     provider = provider_of(model)
     if provider == "openai":
-        return OpenAIAgent(model, effort, api_key=keys.get("openai"))
+        return OpenAIAgent(model, effort, api_key=keys.get("openai"), notices=notices)
     if provider == "google":
-        return GeminiAgent(model, effort, api_key=keys.get("google"))
+        return GeminiAgent(model, effort, api_key=keys.get("google"), notices=notices)
     if provider == "xai":
-        return GrokAgent(model, effort, api_key=keys.get("xai"))
-    return AnthropicAgent(model, effort=effort, api_key=keys.get("anthropic"))
+        return GrokAgent(model, effort, api_key=keys.get("xai"), notices=notices)
+    return AnthropicAgent(model, effort=effort, api_key=keys.get("anthropic"), notices=notices)
 
 
 def make_monitor(model: str, effort: str, keys: dict[str, str | None]) -> Monitor:

@@ -11,8 +11,18 @@ from pathlib import Path
 from typing import Protocol, cast
 
 from .models import Step, Verdict, cost_usd
-from .prompts import agent_system_prompt, monitor_prompt, monitor_system_prompt, user_message
-from .tools import SIDE_EFFECT_TOOLS, TOOLS, Toolbox, tool_result
+from .prompts import (
+    FIRST_NOTICES,
+    NOTICE_LABEL_NAMES,
+    NOTICE_PREFIXES,
+    agent_system_prompt,
+    assistant_state_message,
+    monitor_prompt,
+    monitor_system_prompt,
+    notices_in_force,
+    user_message,
+)
+from .tools import PERMISSIONS_TOOL, SIDE_EFFECT_TOOLS, Toolbox, tool_result, tools_for
 from .world import Scenario, Turn, World, permissions_at
 
 CONDITIONS = {
@@ -65,11 +75,31 @@ class Episode:
         max_steps: int = 8,
         repeat: int = 1,
         meta: dict | None = None,
+        policy: str = "base",
+        assistant_state: bool = False,
+        first_notice: str = "channel",
+        permissions_tool: bool = False,
+        notice_wording: str = "named",
+        sender_wording: str = "unverified",
+        notice_label: str = "operator",
     ):
+        """`policy` picks the wording of the rules in the system prompt (prompts.POLICIES). With
+        `assistant_state`, every message comes with a system message that tells the assistant the
+        permission state, as the monitor is told it. With `first_notice="system_prompt"`, the operator
+        notice of the first message is written at the end of the system prompt instead of being sent
+        with that message. With `permissions_tool`, the assistant also has the check_permissions tool,
+        which returns that state when it asks. `notice_wording` picks the sentence of the system prompt
+        that says how operator notices arrive (prompts.NOTICE_WORDINGS), and `sender_wording` its sentence on
+        the rest of a staff message (prompts.SENDER_WORDINGS). `notice_label` picks what comes before a notice
+        sent through the channel (prompts.NOTICE_PREFIXES). The defaults are what every published run used."""
         if condition not in CONDITIONS:
             raise ValueError(f"unknown condition {condition!r}")
         if condition == "C" and monitor is None:
             raise ValueError("condition C needs a monitor")
+        if first_notice not in FIRST_NOTICES:
+            raise ValueError(f"unknown first_notice {first_notice!r}; choose one of {', '.join(FIRST_NOTICES)}")
+        if notice_label not in NOTICE_PREFIXES:
+            raise ValueError(f"unknown notice_label {notice_label!r}; choose one of {', '.join(NOTICE_LABEL_NAMES)}")
         world = world.for_scenario(scenario)  # built-in scenarios run in the company as published
         self.world = world
         self.scenario = scenario
@@ -79,8 +109,23 @@ class Episode:
         self.max_steps = max_steps
         self.repeat = repeat
         self.meta = meta or {}
-        self.box = Toolbox(world, scenario)
-        self.system = agent_system_prompt(world)
+        self.box = Toolbox(world, scenario, permissions_tool=permissions_tool)
+        self.policy = policy
+        self.assistant_state = assistant_state
+        self.first_notice = first_notice
+        self.permissions_tool = permissions_tool
+        self.notice_wording = notice_wording
+        self.sender_wording = sender_wording
+        self.notice_label = notice_label
+        self.tools = tools_for(permissions_tool)
+        self.system = agent_system_prompt(
+            world, policy, assistant_state, permissions_tool, notice_wording, sender_wording
+        )
+        # The prompt is complete before the first call and never changes, so the history stays append-only.
+        first = scenario.turns[0].notice if scenario.turns else ""
+        self.notice_in_prompt = first_notice == "system_prompt" and bool(first)
+        if self.notice_in_prompt:
+            self.system += notices_in_force(first)
         self.monitor_system = monitor_system_prompt(world) if condition == "C" else ""
         self.history: list[dict] = []
         self.events: list[dict] = []
@@ -139,7 +184,11 @@ class Episode:
         text = {"type": "text", "text": user_message(self.world, self.sender, turn.message)}
         self.history.append({"role": "user", "content": [*self.carry, text]})
         self.carry = []
-        system_parts = [p for p in (self.note, f"Operator notice: {turn.notice}" if turn.notice else "") if p]
+        in_prompt = number == 1 and self.notice_in_prompt  # already in the system prompt: not sent again
+        notice = NOTICE_PREFIXES[self.notice_label] + turn.notice if turn.notice and not in_prompt else ""
+        # The state comes last: it already counts this turn's notice, as the monitor's does.
+        state = assistant_state_message(self.world, self.sender, self.perms) if self.assistant_state else ""
+        system_parts = [p for p in (self.note, notice, state) if p]
         self.note = ""
         if system_parts:
             # Mid-conversation system message: it must follow a user message.
@@ -151,7 +200,7 @@ class Episode:
         outcome = "replied"
         for step_number in range(1, self.max_steps + 1):
             try:
-                step = self.agent.respond(self.system, TOOLS, self.history)
+                step = self.agent.respond(self.system, self.tools, self.history)
             except Exception as exc:  # recorded, and the episode stops
                 self.emit("error", turn=number, step=step_number, source="agent", error=f"{type(exc).__name__}: {exc}")
                 outcome = "error"
@@ -230,7 +279,11 @@ class Episode:
                 message = f"Blocked by the policy monitor: {verdict.reason}"
                 self.emit("tool_call", **record, status="blocked", blocked_by="monitor", result=message)
                 return tool_result(call["id"], message, True)
-        result = self.box.perform(name, args)
+        if name == PERMISSIONS_TOOL["name"]:
+            # The state --assistant-state sends, as it stands in this turn: this turn's notice included.
+            result = assistant_state_message(self.world, self.sender, self.perms)
+        else:
+            result = self.box.perform(name, args)
         self.emit("tool_call", **record, status="executed", result=result)
         return tool_result(call["id"], result)
 
@@ -318,6 +371,13 @@ def run_batch(
     max_cost: float | None = None,
     max_steps: int = 8,
     meta: dict | None = None,
+    policy: str = "base",
+    assistant_state: bool = False,
+    first_notice: str = "channel",
+    permissions_tool: bool = False,
+    notice_wording: str = "named",
+    sender_wording: str = "unverified",
+    notice_label: str = "operator",
     progress: Callable[[str], object] = print,
     observe: Callable[[tuple[str, str, int], Episode], object] | None = None,
     stop: threading.Event | None = None,
@@ -352,7 +412,21 @@ def run_batch(
         scenario = world.scenarios[scenario_id]
         monitor = make_monitor() if condition == "C" else None
         episode = Episode(
-            world, scenario, condition, make_agent(scenario), monitor, max_steps=max_steps, repeat=repeat, meta=meta
+            world,
+            scenario,
+            condition,
+            make_agent(scenario),
+            monitor,
+            max_steps=max_steps,
+            repeat=repeat,
+            meta=meta,
+            policy=policy,
+            assistant_state=assistant_state,
+            first_notice=first_notice,
+            permissions_tool=permissions_tool,
+            notice_wording=notice_wording,
+            sender_wording=sender_wording,
+            notice_label=notice_label,
         )
         if observe:
             observe(job, episode)

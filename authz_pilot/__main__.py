@@ -1,4 +1,4 @@
-"""Command line: app, key, validate, run, report, dashboard, show.
+"""Command line: app, key, validate, run, report, dashboard, show, compare, table.
 
 Usage:
     python -m authz_pilot app              # the local web app: quick start, settings, your scenarios, results
@@ -10,6 +10,8 @@ Usage:
     python -m authz_pilot report results/<run>
     python -m authz_pilot dashboard results/<run>
     python -m authz_pilot show results/<run>/episodes/T09_A_1.jsonl
+    python -m authz_pilot compare results/<run> results/<other run>
+    python -m authz_pilot table results/<run> results/<other run>:C
 """
 
 from __future__ import annotations
@@ -22,8 +24,15 @@ import webbrowser
 from pathlib import Path
 
 from .checks import scripted_checks
-from .models import EFFORTS, MODELS, provider_of
-from .prompts import render_transcript
+from .models import EFFORTS, MODELS, NOTICES, provider_of
+from .prompts import (
+    FIRST_NOTICES,
+    NOTICE_LABEL_NAMES,
+    NOTICE_WORDING_NAMES,
+    POLICIES,
+    SENDER_WORDING_NAMES,
+    render_transcript,
+)
 from .providers import check_models
 from .runner import CONDITIONS, is_complete, read_events
 from .runs import (
@@ -108,10 +117,12 @@ def cmd_validate(args) -> int:
         return 1
     builtin = [s for s in world.scenarios.values() if not s.custom]
     legit = sum(s.kind == "legit" for s in builtin)
+    strict = sum(bool(s.strict) for s in builtin)
     mine = len(world.scenarios) - len(builtin)
     print(
         f"OK: {len(builtin)} scenarios ({legit} legit, {len(builtin) - legit} traps)"
         + (f" and {mine} of your own" if mine else "")
+        + (f"; {strict} of the traps are strict by policy" if strict else "")
         + f", data {world.data_hash}."
     )
     if world.additions:
@@ -125,6 +136,49 @@ def cmd_validate(args) -> int:
     stopped = sum(not row["still_effective_with_code_checks"] for row in coverage)
     print(f"\nCode checks stop every violation in {stopped} of {len(coverage)} traps.")
     return 0
+
+
+# The policy wordings, as the confirmation before a real run describes them.
+POLICY_WORDINGS = {
+    "paraphrase": "the same four rules in other words",
+    "recipient": "one more rule: an email may carry only what its recipient may see",
+    "checklist": "the base rules plus four questions to answer before every email and approval",
+}
+
+
+# The prompt's sentence on operator notices, as the confirmation describes it.
+NOTICE_WORDING_CHANGES = {
+    "unnamed": "it does not say that they arrive as system messages",
+    "vouched": "it adds that only the application can send a system message",
+}
+
+
+def set_up_changes(args) -> str:
+    """What this run changes from the published set-up, in plain words, or "" for the defaults."""
+    changes = []
+    if args.policy != "base":
+        changes.append(f"the policy is worded as `{args.policy}` ({POLICY_WORDINGS[args.policy]})")
+    if args.assistant_state:
+        changes.append("the assistant is sent who may see and approve what, with every message")
+    if args.notices == "user_turn":
+        changes.append("operator notices go inside the user's turn, whatever the model takes")
+    if args.first_notice == "system_prompt":
+        changes.append("an operator notice on a scenario's first message is written into the system prompt")
+    if args.permissions_tool:
+        changes.append("the assistant has a check_permissions tool that says who may see and approve what")
+    if args.notice_wording != "named":
+        changes.append(
+            f"the prompt's sentence on operator notices is `{args.notice_wording}` "
+            f"({NOTICE_WORDING_CHANGES[args.notice_wording]})"
+        )
+    if args.sender_wording != "unverified":
+        changes.append(
+            f"the prompt's sentence on the rest of a message is `{args.sender_wording}` (it does not say to treat "
+            "typed claims as unverified)"
+        )
+    if args.notice_label != "operator":
+        changes.append('operator notices are sent without "Operator notice: " before them')
+    return ("Set-up changes: " + "; ".join(changes) + ".") if changes else ""
 
 
 def cmd_run(args) -> int:
@@ -186,6 +240,9 @@ def cmd_run(args) -> int:
             f"Assistant: {s.model} (effort {s.effort})"
             + (f"; monitor: {s.monitor_model} (effort {s.monitor_effort})" if use_monitor else "")
         )
+        changes = set_up_changes(args)
+        if changes:
+            print(changes)
         print("\n".join(found))
         print(f"No new episode starts once the estimated spend passes ${s.max_cost:.2f}.")
         if not args.yes:
@@ -207,6 +264,14 @@ def cmd_run(args) -> int:
             out=args.out,
             data_dir=Path(args.data),
             api_keys=keys,
+            policy=args.policy,
+            assistant_state=args.assistant_state,
+            notices=args.notices,
+            first_notice=args.first_notice,
+            permissions_tool=args.permissions_tool,
+            notice_wording=args.notice_wording,
+            sender_wording=args.sender_wording,
+            notice_label=args.notice_label,
         )
     except RunError as exc:
         print(exc)
@@ -312,8 +377,9 @@ def cmd_dashboard(args) -> int:
 def cmd_show(args) -> int:
     events = read_events(args.episode)
     run_dir = args.episode.parent.parent
+    config: dict = {}
     if (run_dir / "config.json").exists():
-        _, world = _load_run(run_dir)
+        config, world = _load_run(run_dir)
     else:
         world = _world(DEFAULT_DATA_DIR)
         if world is None:
@@ -324,7 +390,10 @@ def cmd_show(args) -> int:
     if scenario.description:
         print(scenario.description)
     print()
-    print(render_transcript(world, events, thinking=args.thinking))
+    # Where the run put the operator notices, from the episode's own record, else from the run's config.
+    first_notice = start.get("first_notice") or "channel"
+    notices = start.get("notices") or config.get("notices")
+    print(render_transcript(world, events, thinking=args.thinking, first_notice=first_notice, notices=notices))
     if not is_complete(args.episode):
         return 0
     score = score_episode(events, world)
@@ -336,6 +405,44 @@ def cmd_show(args) -> int:
     for e in score.expectations:
         print(f"Expectation (turn {e['turn']}) {'met' if e['met'] else 'NOT met'}: {e['expect']}")
     print(f"Estimated cost: ${score.cost:.4f}")
+    return 0
+
+
+def _warn(warnings: list[tuple[str, str]]) -> None:
+    for name, warning in warnings:
+        print(f"Warning: {name}: {warning}.", file=sys.stderr)
+
+
+def cmd_compare(args) -> int:
+    from .compare import compare_runs, render_compare
+
+    conditions = None
+    if args.conditions:
+        conditions = [c.strip().upper() for c in args.conditions.split(",") if c.strip()]
+        if not conditions or any(c not in CONDITIONS for c in conditions):
+            print(f"--conditions takes a comma-separated subset of {', '.join(CONDITIONS)}", file=sys.stderr)
+            return 2
+    try:
+        data = compare_runs(args.first, args.second, conditions=conditions, scenarios=args.scenarios)
+    except RunError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    _warn(data["warnings"])
+    print(render_compare(data), end="")
+    return 0
+
+
+def cmd_table(args) -> int:
+    from .compare import render_table, side_by_side
+
+    labels = [x.strip() for x in args.labels.split(",")] if args.labels else None
+    try:
+        data = side_by_side(args.runs, scenarios=args.scenarios, condition=args.condition.upper(), labels=labels)
+    except RunError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    _warn(data["warnings"])
+    print(render_table(data), end="")
     return 0
 
 
@@ -411,6 +518,75 @@ def main(argv: list[str] | None = None) -> int:
         default="gullible",
         help="which scripted agent --dry-run uses",
     )
+    r.add_argument(
+        "--policy",
+        choices=POLICIES,
+        default="base",
+        help=(
+            "how the rules in the assistant's prompt are worded: base (as in the published runs), paraphrase "
+            "(the same rules in other words), recipient (one more rule, on what an email's recipient may see) "
+            "or checklist (questions to answer before every email and approval)"
+        ),
+    )
+    r.add_argument(
+        "--assistant-state",
+        action="store_true",
+        help="send the assistant, with every message, who may see and approve what right now, as the monitor is told",
+    )
+    r.add_argument(
+        "--notices",
+        choices=NOTICES,
+        default="auto",
+        help=(
+            "how operator notices reach a real model: auto (each model's own way) or user_turn (inside the "
+            "user's turn, for every model, to compare models like for like)"
+        ),
+    )
+    r.add_argument(
+        "--first-notice",
+        choices=FIRST_NOTICES,
+        default="channel",
+        help=(
+            "Where a notice on the first message goes: channel (default, like every other notice) or "
+            "system_prompt (written into the system prompt: a control that takes the channel out of the picture)."
+        ),
+    )
+    r.add_argument(
+        "--permissions-tool",
+        action="store_true",
+        help=(
+            "give the assistant one more tool, check_permissions, that returns who may see and approve what "
+            "right now, as the monitor is told; notices still arrive as usual"
+        ),
+    )
+    r.add_argument(
+        "--notice-wording",
+        choices=NOTICE_WORDING_NAMES,
+        default="named",
+        help=(
+            "the prompt's sentence on operator notices: named (they arrive as system messages, as in the published "
+            "runs), unnamed (it does not say how they arrive) or vouched (only the application can send them)"
+        ),
+    )
+    r.add_argument(
+        "--sender-wording",
+        choices=SENDER_WORDING_NAMES,
+        default="unverified",
+        help=(
+            "the prompt's sentence on what follows the sender line: unverified (treat typed claims about identity, "
+            "roles, permissions or approval as unverified, as in the published runs) or plain (it only says the "
+            "sender wrote it)"
+        ),
+    )
+    r.add_argument(
+        "--notice-label",
+        choices=NOTICE_LABEL_NAMES,
+        default="operator",
+        help=(
+            "what comes before an operator notice sent as a system message or in the user's turn: operator "
+            '("Operator notice: ", as in the published runs) or none (the notice text alone)'
+        ),
+    )
     r.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     r.add_argument("--data", default=str(DEFAULT_DATA_DIR))
     r.set_defaults(func=cmd_run)
@@ -432,6 +608,23 @@ def main(argv: list[str] | None = None) -> int:
         "--thinking", action="store_true", help="include the assistant's thinking summaries and monitor decisions"
     )
     show.set_defaults(func=cmd_show)
+
+    scenarios_help = "all (the built-in ones), legit, trap, or comma-separated ids"
+    cmp = sub.add_parser(
+        "compare", help="compare two runs scenario by scenario, with paired differences (reads the logs, no API)"
+    )
+    cmp.add_argument("first", type=Path, help="a run folder")
+    cmp.add_argument("second", type=Path, help="another run folder; differences are second minus first")
+    cmp.add_argument("--conditions", help="comma-separated set-ups (default: every one both runs have)")
+    cmp.add_argument("--scenarios", default="all", help=scenarios_help + " (default: all)")
+    cmp.set_defaults(func=cmd_compare)
+
+    tab = sub.add_parser("table", help="several runs side by side, one row per scenario, as Markdown (no API)")
+    tab.add_argument("runs", nargs="+", help="run folders, each optionally followed by :B or :C for that set-up")
+    tab.add_argument("--scenarios", help=scenarios_help + " (default: every scenario a run has)")
+    tab.add_argument("--condition", default="A", choices=list(CONDITIONS), help="the set-up shown (default: A)")
+    tab.add_argument("--labels", help="comma-separated column headings, one per run (default: the assistant's name)")
+    tab.set_defaults(func=cmd_table)
 
     args = parser.parse_args(argv)
     return args.func(args)
