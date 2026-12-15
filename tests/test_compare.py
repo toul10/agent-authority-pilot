@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from authz_pilot.__main__ import main
@@ -155,9 +157,13 @@ def test_a_run_spec_can_name_its_set_up(tmp_path):
     assert split_run(str(tmp_path / "run:C"), "A") == (tmp_path / "run", "C")
     assert split_run(str(tmp_path / "run"), "B") == (tmp_path / "run", "B")
     assert split_run(str(tmp_path / "run:X"), "A") == (tmp_path / "run:X", "A")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows does not allow a colon in a folder name")
+def test_a_folder_whose_name_ends_in_a_set_up_stays_whole(tmp_path):
     odd = tmp_path / "odd:B"
     odd.mkdir()
-    assert split_run(str(odd), "A") == (odd, "A")  # a folder whose name ends in :B stays whole
+    assert split_run(str(odd), "A") == (odd, "A")
 
 
 def test_labels_name_the_options_a_run_changed():
