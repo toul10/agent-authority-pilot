@@ -114,7 +114,7 @@ def test_the_api_needs_the_token(app):
 
 def test_status_lists_the_models_with_groups_efforts_and_notes(app):
     models = {m["id"]: m for m in call(app, "GET", "/api/status")[2]["models"]}
-    assert [m["group"] for m in models.values()][:5] == ["Claude", "Claude", "Claude", "Claude", "Claude, older"]
+    assert [m["group"] for m in models.values()][:7] == ["Claude"] * 6 + ["Claude, older"]
     assert models["claude-opus-4-6"]["efforts"] == ["low", "medium", "high", "max"]
     assert models["claude-opus-4-6"]["price"] == [5.0, 25.0, 0.5]
     assert "thinking budget" in " ".join(models["claude-haiku-4-5"]["notes"]["assistant"])

@@ -148,6 +148,25 @@ def test_prices_match_the_right_model():
     assert model_info("claude-opus-4-1") is None and cost_usd("claude-opus-4-1", million) is None
 
 
+def test_a_newer_version_is_never_taken_for_the_model_it_continues():
+    # Until 2026-12-27 any longer id matched: claude-sonnet-5-6 was read as Sonnet 5, whose notices go in the
+    # user's turn, and claude-opus-5-6 as Opus 5, at its price.
+    million = {"output_tokens": 1_000_000}
+    for model, name, price in (
+        ("claude-opus-5-6", "Claude Opus 5.6", (4.00, 20.00, 0.20)),
+        ("claude-sonnet-5-6", "Claude Sonnet 5.6", (2.00, 10.00, 0.10)),
+    ):
+        info = MODEL_INFO[model]
+        assert model_info(model) is info and info.name == name and info.price == price
+        assert notices_channel(info) == "system" and info.efforts == EFFORTS and info.thinking == "adaptive"
+        assert cost_usd(model, million) == price[1]
+        assert model_info(f"{model}-20270115") is info  # a dated id still finds its alias
+    for unknown in ("claude-opus-5-7", "claude-sonnet-5-10", "claude-fable-5-3", "claude-opus-5-7-20270301"):
+        assert model_info(unknown) is None and cost_usd(unknown, million) is None
+    assert model_info("gemini-4-argon-001") is MODEL_INFO["gemini-4-argon"]
+    assert model_info("gpt-6.1-sol-2026-10-01") is MODEL_INFO["gpt-6.1-sol"]
+
+
 def test_the_mock_rejects_what_the_api_rejects():
     # Without this, the tests above could pass against a mock that accepts anything.
     with MockAPI() as api:
@@ -226,7 +245,9 @@ def test_fable_5_2_is_the_newest_claude_and_fable_5_1_moves_to_the_older_ones():
     assert MODEL_INFO["claude-fable-5-1"].group == "Claude, older"
     assert [m for m, i in MODEL_INFO.items() if i.group == "Claude"] == [
         "claude-fable-5-2",
+        "claude-opus-5-6",
         "claude-opus-5-5",
+        "claude-sonnet-5-6",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",
     ]

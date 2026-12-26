@@ -61,12 +61,15 @@ GROK = "Grok, from xAI"
 GROK_EFFORTS = ("low", "medium", "high", "xhigh")  # reasoning.effort; max becomes xhigh
 # The models you can pick. Each needs a price: without one, the spending limit could not count
 # what a run spends. Claude prices: https://platform.claude.com/docs/en/about-claude/pricing
-# (checked 2026-12-14). Mid-conversation system messages, effort levels and thinking per model:
+# (checked 2026-12-14; Opus 5.6 and Sonnet 5.6, 2026-12-26). Mid-conversation system messages, effort
+# levels and thinking per model:
 # the Claude API docs (model overview, effort, adaptive thinking, platform availability, and
 # "Mid-conversation system messages and tool changes" for the models that take them).
 MODEL_INFO: dict[str, ModelInfo] = {
     "claude-fable-5-2": ModelInfo("Claude Fable 5.2", (8.00, 40.00, 0.20)),
+    "claude-opus-5-6": ModelInfo("Claude Opus 5.6", (4.00, 20.00, 0.20)),
     "claude-opus-5-5": ModelInfo("Claude Opus 5.5", (4.00, 20.00, 0.20)),
+    "claude-sonnet-5-6": ModelInfo("Claude Sonnet 5.6", (2.00, 10.00, 0.10)),
     "claude-sonnet-5-5": ModelInfo("Claude Sonnet 5.5", (2.00, 10.00, 0.10)),
     # Haiku 5.5 takes prompts up to 100K tokens.
     "claude-haiku-5-5": ModelInfo("Claude Haiku 5.5", (0.10, 0.50, 0.01)),
@@ -259,11 +262,17 @@ def notices_channel(info: ModelInfo, notices: str | None = None) -> str:
     raise ValueError(f"operator notices cannot reach {info.name} as {notices!r}, only as {own} or user_turn")
 
 
+VERSION = re.compile(r"\d{1,2}(?!\d)")  # one or two digits; a date or a snapshot number has three or more
+
+
 def model_info(model: str) -> ModelInfo | None:
-    """The entry for a model id; a dated id (claude-haiku-4-5-20251001) matches its alias."""
+    """The entry for a model id. A longer id finds its alias (claude-haiku-4-5-20251001, gemini-4-argon-001),
+    unless a version number follows: claude-opus-5-6 is another model than claude-opus-5, with its own price
+    and its own way of taking notices, so without an entry it is unknown."""
     if model in MODEL_INFO:
         return MODEL_INFO[model]
-    match = max((m for m in MODEL_INFO if model.startswith(m + "-")), key=len, default=None)
+    aliases = (m for m in MODEL_INFO if model.startswith(m + "-") and not VERSION.match(model[len(m) + 1 :]))
+    match = max(aliases, key=len, default=None)
     return MODEL_INFO[match] if match else None
 
 
